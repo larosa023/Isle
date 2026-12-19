@@ -69,6 +69,32 @@ public static class AppIdentity
         }
     }
 
+    /// <summary>
+    /// What Explorer shows for a file: a thumbnail for pictures and videos, otherwise its icon.
+    /// UI thread (shell COM wants STA). Null if Windows has nothing for it.
+    /// </summary>
+    public static BitmapSource? FileImage(string path, int size = 96, bool iconOnly = false)
+    {
+        var iid = typeof(IShellItem).GUID;
+        if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var item) != 0 || item == null) return null;
+        try
+        {
+            if (item is not IShellItemImageFactory factory) return null;
+            int flags = 0x1 /* BIGGERSIZEOK */ | (iconOnly ? 0x4 /* ICONONLY */ : 0);
+            if (factory.GetImage(new Size { Cx = size, Cy = size }, flags, out var hbmp) != 0 || hbmp == IntPtr.Zero) return null;
+            try { return FromHBitmap(hbmp); }
+            finally { DeleteObject(hbmp); }
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(item);
+        }
+    }
+
     /// <summary>A 32-bit shell bitmap with its transparency kept (Imaging.CreateBitmapSourceFromHBitmap drops it).</summary>
     static BitmapSource? FromHBitmap(IntPtr hbmp)
     {

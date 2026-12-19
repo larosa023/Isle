@@ -86,6 +86,30 @@ public sealed class DownloadService : IModule
         return name;
     }
 
+    // Files apps report themselves (Drift, Haul…) through the API: their own card covers them.
+    static readonly Dictionary<string, DateTime> Claimed = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>An app is showing this download itself (its final path).</summary>
+    public static void Claim(string finalPath)
+    {
+        try { finalPath = Path.GetFullPath(finalPath); } catch { return; }
+        lock (Claimed)
+        {
+            Claimed[finalPath] = DateTime.UtcNow;
+            if (Claimed.Count > 200)
+                foreach (var old in Claimed.Where(kv => DateTime.UtcNow - kv.Value > TimeSpan.FromHours(6)).Select(kv => kv.Key).ToList())
+                    Claimed.Remove(old);
+        }
+    }
+
+    static bool IsClaimed(string partialPath)
+    {
+        var name = partialPath;
+        var ext = PartialExtensions.FirstOrDefault(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+        if (ext != null) name = name[..^ext.Length];
+        lock (Claimed) return Claimed.ContainsKey(name);
+    }
+
     void OnCreated(string path)
     {
         if (IsPartial(path) && !_tracked.ContainsKey(path)) Track(path);
@@ -122,6 +146,7 @@ public sealed class DownloadService : IModule
 
     void Track(string path)
     {
+        if (IsClaimed(path)) return;
         var t = new Tracked
         {
             Path = path,
@@ -160,6 +185,13 @@ public sealed class DownloadService : IModule
         var now = DateTime.UtcNow;
         foreach (var t in _tracked.Values.ToArray())
         {
+            if (IsClaimed(t.Path))
+            {
+                // The app that's downloading it shows it (it reported in after this started).
+                _tracked.Remove(t.Path);
+                _hub.Remove(t.ActivityId);
+                continue;
+            }
             long size;
             try
             {

@@ -61,6 +61,8 @@
                 Background="{DynamicResource Island.Background}"
                 BorderBrush="{DynamicResource Island.Border}" BorderThickness="1"
                 MouseEnter="Pill_MouseEnter" MouseLeave="Pill_MouseLeave"
+                MouseLeftButtonDown="Pill_MouseDown" MouseMove="Pill_MouseMove" LostMouseCapture="Pill_LostCapture"
+                AllowDrop="True" DragEnter="Pill_DragEnter" DragOver="Pill_DragOver" DragLeave="Pill_DragLeave" Drop="Pill_Drop"
                 MouseLeftButtonUp="Pill_Click" MouseRightButtonUp="Pill_RightClick"
                 MouseWheel="Pill_Wheel" SizeChanged="Pill_SizeChanged">
             <Border.RenderTransform>
@@ -288,6 +290,10 @@
                 </Grid>
 
                 <!-- ───────────── Sound panel: speakers, every app, microphone ───────────── -->
+                <!-- ───────────── File shelf: files dropped on the island ───────────── -->
+                <c:ShelfPanel x:Name="ShelfLayer" Margin="18,14,18,14" VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                              Opacity="0" Visibility="Hidden" IsHitTestVisible="False"/>
+
                 <c:MixerPanel x:Name="MixerLayer" Margin="18,14,18,14" VerticalAlignment="Top" HorizontalAlignment="Center"
                               Opacity="0" Visibility="Hidden" IsHitTestVisible="False"/>
 

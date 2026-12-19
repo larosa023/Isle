@@ -96,6 +96,12 @@ public sealed class AppSettings
     public string Hotkey { get; set; } = "Ctrl+Alt+I";
     public string HideHotkey { get; set; } = "Ctrl+Alt+H";
     public string MixerHotkey { get; set; } = "Ctrl+Alt+V";          // opens the sound panel (works mid-game)
+    public bool DragToMove { get; set; } = true;               // drag the island along the top edge (or to another screen)
+
+    // File shelf: drop files on the island, drag them out later
+    public bool ShelfEnabled { get; set; } = true;
+    public bool ShelfInPill { get; set; } = true;              // a "Shelf · 3 files" card while it holds files
+    public bool ShelfRemoveAfterDrag { get; set; } = true;     // a file leaves the shelf once it's dropped somewhere
     public bool StartWithWindows { get; set; }
 
     // Do not disturb

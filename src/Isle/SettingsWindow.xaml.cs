@@ -574,6 +574,15 @@ public partial class SettingsWindow : Window
         Card("Display", "Which screen the island sits on. \u201CFollow\u201D moves it to whichever screen you're working on.", Combo(monitors, () => _s.Monitor, v => _s.Monitor = v));
         Card("Position", null, Combo(new[] { ("Top left", "left"), ("Top center", "center"), ("Top right", "right") }, () => _s.Align, v => _s.Align = v));
         SliderCard("Horizontal offset", "Nudge it left or right (negative moves it left when centered).", -400, 400, 2, () => _s.OffsetX, v => _s.OffsetX = v, Px);
+        Toggle("Drag the island to move it", "Grab the pill and slide it along the top of the screen, or onto another screen. It snaps to the middle.", () => _s.DragToMove, v => _s.DragToMove = v);
+        Card("Back to the middle", "Main display, top center.", Btn("Reset", () =>
+        {
+            _s.Monitor = "";
+            _s.Align = "center";
+            _s.OffsetX = 0;
+            Changed();
+            Rebuild();
+        }));
         SliderCard("Distance from top", null, 0, 80, 1, () => _s.TopOffset, v => _s.TopOffset = v, Px);
         SliderCard("Overall size", "Scales everything, text included.", 0.7, 1.6, 0.05, () => _s.Scale, v => _s.Scale = v, Times);
 
@@ -714,6 +723,15 @@ public partial class SettingsWindow : Window
         Toggle("Tint the outline with the activity's color", "A thin colored ring around the pill.", () => _s.AccentBorder, v => _s.AccentBorder = v);
     }
 
+    /// <summary>The island was dragged somewhere while this window is open: keep the copy in step.</summary>
+    public void SyncPlacement(string monitor, string align, double offsetX)
+    {
+        _s.Monitor = monitor;
+        _s.Align = align;
+        _s.OffsetX = offsetX;
+        if (_current?.Title == "Island") Rebuild();
+    }
+
     void BuildBehavior()
     {
         Section("Opening and closing");
@@ -735,6 +753,16 @@ public partial class SettingsWindow : Window
         Toggle("Hide while a game or video is fullscreen", null, () => _s.HideInFullscreen, v => _s.HideInFullscreen = v);
         Card("Hide while these apps are in front", "Program names, comma-separated \u2014 e.g. obs64, Photoshop, VALORANT. Find them in Task Manager \u203A Details.",
             Text(() => string.Join(", ", _s.HideForApps), v => _s.HideForApps = SplitList(v), 260));
+
+        Section("File shelf", "Drag files onto the island to keep them handy, then drag them out wherever you need them. The shelf holds the files' locations, not copies.");
+        Toggle("Drop files on the island", null, () => _s.ShelfEnabled, v => _s.ShelfEnabled = v, after: Rebuild);
+        if (_s.ShelfEnabled)
+        {
+            Toggle("Show the shelf in the pill", "A small \u201CShelf \u00B7 3 files\u201D card while it holds files. Off: open it from right-click or the open island.", () => _s.ShelfInPill, v => _s.ShelfInPill = v, 24);
+            Toggle("Take files off the shelf once dropped somewhere", "Off: they stay until you remove them.", () => _s.ShelfRemoveAfterDrag, v => _s.ShelfRemoveAfterDrag = v, 24);
+            Card("Files on the shelf", Shelf.Items.Count == 0 ? "Empty." : Shelf.Items.Count == 1 ? "1 file." : $"{Shelf.Items.Count} files.",
+                Btn("Clear", () => { Shelf.Clear(); Rebuild(); }), indent: 24);
+        }
 
         Section("Motion");
         SliderCard("Animation speed", null, 0.5, 2.5, 0.05, () => _s.AnimationSpeed, v => _s.AnimationSpeed = v, Times);

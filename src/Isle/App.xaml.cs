@@ -78,6 +78,9 @@ public partial class App : Application
         Timers.FocusChanged += () => Hub.Reorder();
         Updates = new UpdateService(Hub, Settings);
 
+        Shelf.Changed += SyncShelf;
+        SyncShelf();
+
         _island = new MainWindow(Hub, Settings);
         _island.UserHiddenChanged += hidden => _tray?.SetHidden(hidden);
         _island.Show();
@@ -166,6 +169,7 @@ public partial class App : Application
             StartModules();
         }
         Hub.Reorder();
+        SyncShelf();
 
         if (startupChanged) StartupRegistration.Set(s.StartWithWindows);
         SettingsApplied?.Invoke();
@@ -298,6 +302,7 @@ public partial class App : Application
                 case "settings": ShowSettings(next); if (next != null) i++; break;
                 case "toggle": case "expand": _island?.ToggleExpanded(); break;
                 case "mixer": case "sound": _island?.ToggleMixer(); break;
+                case "shelf": _island?.OpenShelf(false); break;
                 case "hide": _island?.SetUserHidden(true); break;
                 case "show": _island?.SetUserHidden(false); break;
                 case "toggle-hide": ToggleIslandHidden(); break;
@@ -371,6 +376,7 @@ public partial class App : Application
         menu.Items.Add(Item("Stopwatch", Timers.ToggleStopwatch));
         menu.Items.Add(Timers.InFocus ? Item("End focus session", Timers.StopFocus) : Item("Start a focus session", Timers.StartFocus));
         menu.Items.Add(Item("Sound mixer", () => _island?.OpenMixer(), Shortcut(Settings.MixerHotkey)));
+        if (Settings.ShelfEnabled) menu.Items.Add(Item(Shelf.Items.Count > 0 ? $"Shelf ({Shelf.Items.Count})" : "Shelf", () => _island?.OpenShelf(false)));
 
         if (current is { AppKey: string key })
         {
@@ -411,6 +417,43 @@ public partial class App : Application
         }
 
         static string? Shortcut(string? hotkey) => string.IsNullOrWhiteSpace(hotkey) ? null : hotkey;
+    }
+
+    /// <summary>
+    /// The shelf's card: "Shelf · 3 files" with their pictures, while it holds files. Hovering it
+    /// opens the shelf itself.
+    /// </summary>
+    public void SyncShelf()
+    {
+        var items = Shelf.Items;
+        if (items.Count == 0 || !Settings.ShelfEnabled || !Settings.ShelfInPill)
+        {
+            Hub.Remove("isle:shelf");
+            return;
+        }
+        var a = Hub.GetOrAdd("isle:shelf", ActivityKind.Shelf, x =>
+        {
+            x.Title = "Shelf";
+            x.Glyph = "\uE7B8"; // package
+            x.Priority = 12;    // below paused music
+            x.Source = "Shelf";
+        });
+        a.Subtitle = items.Count == 1 ? Shelf.DisplayName(items[0]) : $"{items.Count} files \u00B7 drag them out anywhere";
+        a.Trailing = items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var pics = items.Take(4).Select(Shelf.Icon).OfType<System.Windows.Media.ImageSource>().ToList();
+        a.Image = pics.Count == 1 ? pics[0] : null;
+        a.Faces = pics.Count > 1 ? pics : Array.Empty<System.Windows.Media.ImageSource>();
+    }
+
+    /// <summary>The island was dragged somewhere: keep it there.</summary>
+    public void IslandMoved(string monitor, string align, double offsetX)
+    {
+        Settings.Monitor = monitor;
+        Settings.Align = align;
+        Settings.OffsetX = offsetX;
+        Settings.Save();
+        _island?.ApplySettings(Settings);
+        _settingsWindow?.SyncPlacement(monitor, align, offsetX);
     }
 
     /// <summary>The sound panel: every app's volume and the microphone.</summary>

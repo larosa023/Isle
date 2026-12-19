@@ -33,11 +33,11 @@ public partial class MainWindow : Window
     const int HotkeyId = 0x1515, HideHotkeyId = 0x1516, MixerHotkeyId = 0x1517;
 
     readonly ActivityHub _hub;
-    readonly DispatcherTimer _hoverTimer, _leaveTimer, _peekTimer, _guardTimer, _hideTimer;
+    readonly DispatcherTimer _hoverTimer, _leaveTimer, _peekTimer, _guardTimer, _hideTimer, _dropDone;
     AppSettings _s;
     IntPtr _hwnd;
     Activity? _bound, _bubbleItem;
-    bool _hover, _sticky, _menuOpen, _peeking, _expanded, _mixer;
+    bool _hover, _sticky, _menuOpen, _peeking, _expanded, _mixer, _shelf, _dragOver;
     bool _fullscreenHidden, _userHidden, _appHidden, _overMaximized;
     bool _hotkeyRegistered, _hideHotkeyRegistered, _mixerHotkeyRegistered, _clipboardListening, _accentBorder;
     double _glowTarget;
@@ -82,6 +82,11 @@ public partial class MainWindow : Window
         MixerLayer.MenuRequested += (menu, target) => OpenMenu(menu, target);
         MixerLayer.CloseRequested += Collapse;
         MixerLayer.LayoutChanged += () => { if (_mixer) Dispatcher.InvokeAsync(Refresh, DispatcherPriority.Loaded); };
+        ShelfLayer.MenuRequested += (menu, target) => OpenMenu(menu, target);
+        ShelfLayer.CloseRequested += Collapse;
+        ShelfLayer.LayoutChanged += () => { if (ShelfShown) Dispatcher.InvokeAsync(Refresh, DispatcherPriority.Loaded); };
+        Shelf.Changed += () => { if (ShelfShown) Refresh(); };
+        _dropDone = Timer(1600, t => { t.Stop(); if (!Pill.IsMouseOver && !_dragOver && !_menuOpen) Collapse(); });
         WeatherService.Updated += OnWeather;
 
         SourceInitialized += (_, _) =>
@@ -270,6 +275,7 @@ public partial class MainWindow : Window
                      ("", "Stopwatch", () => App.Instance.Timers.ToggleStopwatch()),
                      ("", "Focus session", () => App.Instance.Timers.StartFocus()),
                      ("", "Sound mixer", OpenMixer),
+                     ("", "Shelf", () => OpenShelf(false)),
                  })
         {
             var b = new Button
@@ -468,6 +474,27 @@ public partial class MainWindow : Window
         Refresh();
     }
 
+    /// <summary>The shelf is what the open island is showing.</summary>
+    bool ShelfShown => _expanded && !_mixer && (_shelf || _hub.Current?.Kind == ActivityKind.Shelf);
+
+    /// <summary>Opens the file shelf on the island. byDrag: files are being dragged over it.</summary>
+    public void OpenShelf(bool byDrag)
+    {
+        if (!_s.ShelfEnabled) return;
+        if (_userHidden) SetUserHidden(false);
+        _peekTimer.Stop();
+        _peeking = false;
+        if (_mixer)
+        {
+            _mixer = false;
+            MixerLayer.Close();
+        }
+        _shelf = true;
+        _sticky = !byDrag;
+        _expanded = true;
+        Refresh();
+    }
+
     public void ToggleExpanded()
     {
         if (_userHidden) SetUserHidden(false);
@@ -497,6 +524,9 @@ public partial class MainWindow : Window
             _mixer = false;
             MixerLayer.Close();
         }
+        _shelf = false;
+        _dragOver = false;
+        ShelfLayer.DropHint = false;
         if (_hub.Pinned != null) _hub.Pinned = null; // raises Changed → Refresh
         Refresh();
     }
@@ -542,8 +572,9 @@ public partial class MainWindow : Window
         double w, h, o = 1;
         if (_expanded)
         {
-            FrameworkElement layer = _mixer ? MixerLayer : a == null ? IdleLayer : ExpandedLayer;
-            if (a == null && !_mixer) UpdateClock();
+            FrameworkElement layer = _mixer ? MixerLayer : ShelfShown ? ShelfLayer : a == null ? IdleLayer : ExpandedLayer;
+            if (ReferenceEquals(layer, ShelfLayer)) ShelfLayer.Sync();
+            if (ReferenceEquals(layer, IdleLayer)) UpdateClock();
             w = ExpandedW;
             FixWidth(layer, w);
             h = MeasureLayer(layer, w);
@@ -594,7 +625,7 @@ public partial class MainWindow : Window
 
     void UpdateGlow(Activity? a)
     {
-        var src = _expanded && !_mixer && _s.ArtworkGlow && a != null ? a.GlowSource : null;
+        var src = _expanded && !_mixer && !ShelfShown && _s.ArtworkGlow && a != null ? a.GlowSource : null;
         if (src != null) GlowBrush.ImageSource = src;
         double target = src != null ? Math.Clamp(_s.GlowStrength, 0.05, 0.8) : 0;
         if (Math.Abs(target - _glowTarget) < 0.001) return;
@@ -743,6 +774,7 @@ public partial class MainWindow : Window
         SetLayer(IdleLayer, ReferenceEquals(visible, IdleLayer), delayIn);
         SetLayer(IdleCompactLayer, ReferenceEquals(visible, IdleCompactLayer), delayIn);
         SetLayer(MixerLayer, ReferenceEquals(visible, MixerLayer), delayIn);
+        SetLayer(ShelfLayer, ReferenceEquals(visible, ShelfLayer), delayIn);
     }
 
     void SetLayer(FrameworkElement el, bool show, bool delayIn)
@@ -936,7 +968,14 @@ public partial class MainWindow : Window
 
     void Pill_Click(object sender, MouseButtonEventArgs e)
     {
-        if (_mixer) return; // clicks between the sliders shouldn't close the panel
+        if (_moving)
+        {
+            EndMove(save: true);
+            e.Handled = true;
+            return;
+        }
+        _movePending = false;
+        if (_mixer || ShelfShown) return; // clicks between the sliders or tiles shouldn't close the panel
         if (!_expanded)
         {
             _sticky = true;
@@ -969,6 +1008,117 @@ public partial class MainWindow : Window
     {
         e.Handled = true;
         if (_bubbleItem != null) _hub.Pinned = _bubbleItem;
+    }
+
+    // ───────────────────────────── file shelf: drops ─────────────────────────────
+
+    static bool HasFiles(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop);
+
+    void Pill_DragEnter(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (!_s.ShelfEnabled || ShelfLayer.DraggingOut || !HasFiles(e))
+        {
+            e.Effects = DragDropEffects.None;
+            return;
+        }
+        e.Effects = DragDropEffects.Copy;
+        _dragOver = true;
+        _leaveTimer.Stop();
+        _dropDone.Stop();
+        if (!ShelfShown) OpenShelf(byDrag: true);
+        ShelfLayer.DropHint = true;
+    }
+
+    void Pill_DragOver(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        e.Effects = _s.ShelfEnabled && !ShelfLayer.DraggingOut && HasFiles(e) ? DragDropEffects.Copy : DragDropEffects.None;
+    }
+
+    void Pill_DragLeave(object sender, DragEventArgs e)
+    {
+        // Also raised moving between parts of the island; DragEnter right after cancels this.
+        _dragOver = false;
+        ShelfLayer.DropHint = false;
+        if (!_sticky) _leaveTimer.Start();
+    }
+
+    void Pill_Drop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        _dragOver = false;
+        ShelfLayer.DropHint = false;
+        if (!_s.ShelfEnabled || ShelfLayer.DraggingOut || e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        Shelf.Add(files);
+        _sticky = false;
+        _dropDone.Stop();
+        _dropDone.Start(); // stays a moment so you see them land
+    }
+
+    // ───────────────────────────── drag the island to move it ─────────────────────────────
+
+    bool _movePending, _moving;
+    System.Drawing.Point _moveFrom;
+    int _moveX0;
+
+    void Pill_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // Buttons, sliders and shelf tiles handle their own presses, so this is the pill itself.
+        if (!_s.DragToMove || _hwnd == IntPtr.Zero || !Native.GetWindowRect(_hwnd, out var r)) return;
+        _movePending = true;
+        _moveFrom = Forms.Cursor.Position;
+        _moveX0 = r.Left;
+    }
+
+    void Pill_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_movePending && !_moving) return;
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            if (_moving) EndMove(save: true);
+            _movePending = false;
+            return;
+        }
+        var p = Forms.Cursor.Position;
+        if (!_moving)
+        {
+            if (Math.Abs(p.X - _moveFrom.X) < 8 && Math.Abs(p.Y - _moveFrom.Y) < 8) return;
+            _moving = true;
+            _hoverTimer.Stop();
+            Pill.CaptureMouse();
+            Pill.Cursor = Cursors.SizeWE;
+        }
+        // Follows the mouse along the top edge, onto whichever screen it's over.
+        var screen = Forms.Screen.FromPoint(p);
+        int x = _moveX0 + (p.X - _moveFrom.X);
+        Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, x, screen.Bounds.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+    }
+
+    void Pill_LostCapture(object sender, MouseEventArgs e)
+    {
+        if (_moving) EndMove(save: true);
+    }
+
+    void EndMove(bool save)
+    {
+        if (!_moving) return;
+        _moving = false;
+        _movePending = false;
+        Pill.Cursor = null;
+        if (Pill.IsMouseCaptured) Pill.ReleaseMouseCapture();
+        if (!save || !Native.GetWindowRect(_hwnd, out var r)) return;
+
+        // Saved as "centered on this screen, this far off center" (snaps to the middle).
+        var screen = Forms.Screen.FromPoint(Forms.Cursor.Position);
+        var b = screen.Bounds;
+        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double offset = ((r.Left + r.Right) / 2.0 - (b.Left + b.Width / 2.0)) / dpi;
+        double limit = Math.Max(0, b.Width / dpi / 2 - Math.Max(IdleW, CompactW) / 2 - 8);
+        offset = Math.Clamp(offset, -limit, limit);
+        if (Math.Abs(offset) < 24) offset = 0;
+        offset = Math.Round(offset);
+        App.Instance.IslandMoved(screen.Primary ? "" : screen.DeviceName, "center", offset);
     }
 
     void Pill_Wheel(object sender, MouseWheelEventArgs e)

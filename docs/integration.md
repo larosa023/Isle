@@ -65,6 +65,7 @@ Only `app` and `title` are required. Fields:
 - `url` — opened when the expanded island is clicked.
 - `openCallback` — instead of a URL, have Isle POST `{ "app", "id", "action": "open" }` to this `127.0.0.1` / `localhost` address when the open island is clicked.
 - `since` / `until` — Unix time in milliseconds. Isle shows a live elapsed clock (`since`) or countdown (`until`) as the trailing text and badge, ticking by itself — no need to re-send every second.
+- `file` — (desktop callers) the full path of a file this activity is downloading. Isle's own download card (from watching the Downloads folder) then leaves that file to your app, so it isn't shown twice.
 - `actions` — up to 4 buttons. Each can open a `url`, POST to a `callback` (must be `127.0.0.1`/`localhost`), and/or `dismiss` the activity. Callbacks receive `{ "app", "id", "action" }`.
 
 ### `POST /v1/notify`

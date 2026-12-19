@@ -7,7 +7,7 @@ using System.Windows.Media;
 
 namespace Isle.Core;
 
-public enum ActivityKind { Media, Timer, Download, Call, Notification, Sports, Update, Custom, System }
+public enum ActivityKind { Media, Timer, Download, Call, Notification, Sports, Update, Custom, System, Shelf }
 
 /// <summary>An entry in a button's drop-down menu.</summary>
 public sealed record IslandMenuItem(string Label, bool Checked, Action Invoke);

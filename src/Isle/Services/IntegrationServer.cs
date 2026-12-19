@@ -60,6 +60,8 @@ public sealed class IntegrationServer : IModule
         public double? Since { get; set; }
         /// <summary>Unix ms: Isle shows a countdown to this time.</summary>
         public double? Until { get; set; }
+        /// <summary>Desktop apps: the file this activity is downloading, so Isle's own download card leaves it to the app.</summary>
+        public string? File { get; set; }
         public List<ActionDto>? Actions { get; set; }
     }
 
@@ -352,6 +354,7 @@ public sealed class IntegrationServer : IModule
 
         a.AppKey = "api:" + Slug(app);
         AppRegistry.Seen(a.AppKey, app, "api");
+        if (!fromBrowser && !string.IsNullOrWhiteSpace(dto.File)) DownloadService.Claim(dto.File);
         a.Source = app;
         a.Title = dto.Title!;
         a.Subtitle = dto.Subtitle;
