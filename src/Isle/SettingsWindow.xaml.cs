@@ -20,7 +20,7 @@ namespace Isle;
 /// </summary>
 public partial class SettingsWindow : Window
 {
-    sealed record PageDef(string Glyph, string Title, Action Build);
+    sealed record PageDef(string Glyph, string Title, Action Build, string Group = "", string Subtitle = "");
 
     readonly AppSettings _s;
     readonly DispatcherTimer _apply;
@@ -30,8 +30,45 @@ public partial class SettingsWindow : Window
     readonly List<Action> _afterApply = new();
     static string? _lastPage;
 
-    static readonly Brush CardFill = Frozen(Color.FromArgb(0x14, 0x80, 0x80, 0x80));
-    static readonly Brush CardStroke = Frozen(Color.FromArgb(0x26, 0x80, 0x80, 0x80));
+    // Windows 11 Settings colors; set by Palette() for light or dark.
+    Brush CardFill = Brushes.Transparent, CardStroke = Brushes.Transparent, Divider = Brushes.Transparent, SubFill = Brushes.Transparent;
+    bool? _forceDark;
+    bool _dark;
+
+    static bool SystemIsDark()
+    {
+        try
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return k?.GetValue("AppsUseLightTheme") is int v && v == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    void Palette()
+    {
+        _dark = _forceDark ?? SystemIsDark();
+        Background = Frozen(_dark ? Color.FromRgb(0x20, 0x20, 0x20) : Color.FromRgb(0xF3, 0xF3, 0xF3));
+        Sidebar.Background = Brushes.Transparent;
+        CardFill = Frozen(_dark ? Color.FromRgb(0x2B, 0x2B, 0x2B) : Color.FromRgb(0xFB, 0xFB, 0xFB));
+        CardStroke = Frozen(_dark ? Color.FromRgb(0x1D, 0x1D, 0x1D) : Color.FromRgb(0xE5, 0xE5, 0xE5));
+        Divider = Frozen(_dark ? Color.FromRgb(0x1D, 0x1D, 0x1D) : Color.FromRgb(0xEA, 0xEA, 0xEA));
+        SubFill = Frozen(_dark ? Color.FromRgb(0x27, 0x27, 0x27) : Color.FromRgb(0xF6, 0xF6, 0xF6));
+    }
+
+    void OnThemeChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category != Microsoft.Win32.UserPreferenceCategory.General || _forceDark != null) return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            bool was = _dark;
+            Palette();
+            if (was != _dark) Rebuild();
+        });
+    }
 
     public SettingsWindow(AppSettings current, string? page = null)
     {
@@ -50,28 +87,45 @@ public partial class SettingsWindow : Window
 
         _pages = new List<PageDef>
         {
-            new("", "General", BuildGeneral),
-            new("", "Island", BuildIsland),
-            new("", "Appearance", BuildAppearance),
-            new("", "Behavior & motion", BuildBehavior),
-            new("", "Activities", BuildActivities),
-            new("", "System", BuildSystem),
-            new("", "Timers & focus", BuildTimers),
-            new("", "Apps", BuildApps),
-            new("", "Amplite", BuildAmplite),
-            new("", "Discord", BuildDiscord),
-            new("", "Live sports", BuildSports),
-            new("", "Integrations", BuildIntegrations),
-            new("", "About & updates", BuildAbout),
+            new("\uE713", "General", BuildGeneral, "", "Startup, quiet hours and keyboard shortcuts"),
+            new("\uE7F4", "Island", BuildIsland, "", "Where it sits, its size and shape, and what it shows"),
+            new("\uE790", "Appearance", BuildAppearance, "", "Theme, colors and finishing touches"),
+            new("\uE945", "Behavior & motion", BuildBehavior, "", "Opening, peeking, hiding and animation"),
+            new("\uE81C", "Activities", BuildActivities, "What shows", "Which kinds of activity reach the island"),
+            new("\uE71D", "Apps", BuildApps, "What shows", "Every app Isle has noticed"),
+            new("\uE7F8", "System", BuildSystem, "What shows", "Volume, lock keys, battery, screenshots, clipboard"),
+            new("\uE916", "Timers & focus", BuildTimers, "What shows", "Alarms, quick timers and focus sessions"),
+            new("\uE823", "Clock & weather", BuildClock, "What shows", "The time and weather on the idle island"),
+            new("\uE7B8", "File shelf", BuildShelf, "What shows", "Files you drop on the island"),
+            new("\uE8D6", "Amplite", BuildAmplite, "Connections", "Your music app, on the island"),
+            new("\uE7F6", "Discord", BuildDiscord, "Connections", "Voice channels and who's talking"),
+            new("\uE7FC", "Live sports", BuildSports, "Connections", "Scores for your teams, and Fullcourt"),
+            new("\uE71B", "Integrations", BuildIntegrations, "Connections", "The local API your apps use"),
+            new("\uE946", "About & updates", BuildAbout, "Isle", "Version, updates, backups and diagnostics"),
         };
 
+        string? group = null;
         foreach (var p in _pages)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 6, 4, 6) };
-            row.Children.Add(new TextBlock { Text = p.Glyph, FontFamily = Icons, FontSize = 15, Width = 28, VerticalAlignment = VerticalAlignment.Center });
+            if (p.Group != group)
+            {
+                group = p.Group;
+                if (group.Length > 0)
+                    Nav.Items.Add(new ListBoxItem
+                    {
+                        Style = (Style)FindResource("NavHeader"),
+                        Content = new TextBlock { Text = group, FontSize = 12, FontWeight = FontWeights.SemiBold, Opacity = 0.55 },
+                    });
+            }
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new TextBlock { Text = p.Glyph, FontFamily = Icons, FontSize = 15, Width = 30, VerticalAlignment = VerticalAlignment.Center });
             row.Children.Add(new TextBlock { Text = p.Title, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
             Nav.Items.Add(new ListBoxItem { Content = row, Tag = p });
         }
+
+        Palette();
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnThemeChanged;
+        Closed += (_, _) => Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnThemeChanged;
 
         AppRegistry.Detected += OnAppsDetected;
         AmpliteService.StateChanged += OnAmpliteChanged;
@@ -94,8 +148,11 @@ public partial class SettingsWindow : Window
         _search = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
         _search.Tick += (_, _) => { _search.Stop(); RunSearch(); };
 
-        Nav.SelectedIndex = Math.Max(0, _pages.FindIndex(p => string.Equals(p.Title, page ?? _lastPage, StringComparison.OrdinalIgnoreCase)));
+        Select(_pages.FirstOrDefault(p => string.Equals(p.Title, page ?? _lastPage, StringComparison.OrdinalIgnoreCase)) ?? _pages[0]);
     }
+
+    void Select(PageDef p) =>
+        Nav.SelectedItem = Nav.Items.OfType<ListBoxItem>().FirstOrDefault(i => ReferenceEquals(i.Tag, p));
 
     readonly DispatcherTimer _search;
     string _query = "";
@@ -103,10 +160,10 @@ public partial class SettingsWindow : Window
     /// <summary>Open a page by name (from "Isle.exe --settings System", the tray, etc.).</summary>
     public void GoTo(string page)
     {
-        int i = _pages.FindIndex(p => p.Title.StartsWith(page, StringComparison.OrdinalIgnoreCase));
-        if (i < 0) return;
+        var p = _pages.FirstOrDefault(x => x.Title.StartsWith(page, StringComparison.OrdinalIgnoreCase));
+        if (p == null) return;
         SearchBox.Text = "";
-        Nav.SelectedIndex = i;
+        Select(p);
     }
 
     void Preview_Click(object sender, RoutedEventArgs e) => App.Instance.ShowDemo("media");
@@ -122,10 +179,12 @@ public partial class SettingsWindow : Window
         {
             var w = new SettingsWindow(settings) { ShowActivated = false, Left = 0, Top = 0 };
             w.ThemeMode = mode;
+            w._forceDark = mode == ThemeMode.Dark;
+            w.Palette();
             w.Show();
             for (int i = 0; i < w._pages.Count; i++)
             {
-                w.Nav.SelectedIndex = i;
+                w.Select(w._pages[i]);
                 await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 await System.Threading.Tasks.Task.Delay(400);
                 var name = $"{(mode == ThemeMode.Dark ? "dark" : "light")}-{i + 1:00}-{w._pages[i].Title.Replace(" & ", "-").Replace(' ', '-').ToLowerInvariant()}";
@@ -219,24 +278,29 @@ public partial class SettingsWindow : Window
         foreach (var p in _pages)
         {
             int start = Page.Children.Count;
+            _group = null;
             p.Build();
             var built = Page.Children.Cast<UIElement>().Skip(start).ToList();
             for (int i = Page.Children.Count - 1; i >= start; i--) Page.Children.RemoveAt(i);
 
-            var keep = new List<UIElement>();
+            // Matching rows, grouped under their section.
+            var keep = new List<(TextBlock? section, List<Border> rows)>();
             TextBlock? section = null;
-            bool sectionAdded = false;
+            List<Border>? current = null;
             foreach (var el in built)
             {
                 var tag = (el as FrameworkElement)?.Tag as string;
-                if (tag == "section") { section = (TextBlock)el; sectionAdded = false; continue; }
-                if (tag == null || !tag.StartsWith("card:")) continue;
-                var text = tag[5..].ToLowerInvariant() + " " + p.Title.ToLowerInvariant() + " " + (section?.Text.ToLowerInvariant() ?? "");
-                if (!words.All(text.Contains)) continue;
-                if (section != null && !sectionAdded) { keep.Add(section); sectionAdded = true; }
-                if (el is FrameworkElement fe) fe.Margin = new Thickness(0, 0, 0, 4);
-                keep.Add(el);
-                hits++;
+                if (tag == "section") { section = (TextBlock)el; current = null; continue; }
+                if (tag != "group" || el is not Border { Child: StackPanel rows }) continue;
+                foreach (var row in rows.Children.OfType<Border>().ToList())
+                {
+                    if ((row.Tag as string)?.StartsWith("card:") != true) continue;
+                    var text = ((string)row.Tag)[5..].ToLowerInvariant() + " " + p.Title.ToLowerInvariant() + " " + (section?.Text.ToLowerInvariant() ?? "");
+                    if (!words.All(text.Contains)) continue;
+                    if (current == null) { current = new List<Border>(); keep.Add((section, current)); }
+                    current.Add(row);
+                    hits++;
+                }
             }
             if (keep.Count == 0) continue;
 
@@ -246,13 +310,29 @@ public partial class SettingsWindow : Window
                 Content = Row(new TextBlock { Text = page.Glyph, FontFamily = Icons, VerticalAlignment = VerticalAlignment.Center },
                               new TextBlock { Text = page.Title + "  \u203A", FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }),
                 HorizontalAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0, 18, 0, 0),
+                Margin = new Thickness(0, 22, 0, 4),
                 Padding = new Thickness(10, 4, 10, 5),
                 ToolTip = "Open this page",
             };
             header.Click += (_, _) => GoTo(page.Title);
             Page.Children.Add(header);
-            foreach (var el in keep) Page.Children.Add(el);
+            foreach (var (sec, rows) in keep)
+            {
+                _group = null;
+                if (sec != null)
+                {
+                    sec.Margin = new Thickness(2, 12, 0, 6);
+                    sec.FontSize = 12.5;
+                    sec.Opacity = 0.75;
+                    Page.Children.Add(sec);
+                }
+                foreach (var r in rows)
+                {
+                    (r.Parent as Panel)?.Children.Remove(r);
+                    AddRow(r);
+                }
+            }
+            _group = null;
         }
 
         if (hits == 0) Page.Children.Add(Hint("No settings match. Try a different word.", new Thickness(0, 12, 0, 0)));
@@ -286,7 +366,11 @@ public partial class SettingsWindow : Window
         _discordStatus = null;
         _afterApply.Clear();
         Page.Children.Clear();
-        Page.Children.Add(new TextBlock { Text = p.Title, FontSize = 28, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 14) });
+        _group = null;
+        var head = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
+        head.Children.Add(new TextBlock { Text = p.Title, FontSize = 28, FontWeight = FontWeights.SemiBold });
+        if (p.Subtitle.Length > 0) head.Children.Add(new TextBlock { Text = p.Subtitle, FontSize = 13.5, Opacity = 0.62, Margin = new Thickness(1, 2, 0, 0) });
+        Page.Children.Add(head);
         p.Build();
         Scroller.ScrollToTop();
     }
@@ -306,29 +390,72 @@ public partial class SettingsWindow : Window
 
     // ───────────────────────────── building blocks ─────────────────────────────
 
+    // Rows of one section share a single rounded card, split by thin lines (like Windows 11 Settings).
+    StackPanel? _group;
+    Border? _groupBox;
+
     void Section(string title, string? hint = null)
     {
-        Page.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 6), Tag = "section" });
-        if (hint != null) Page.Children.Add(Hint(hint, new Thickness(0, 0, 0, 8)));
+        _group = null;
+        Page.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 24, 0, 8), Tag = "section" });
+        if (hint != null)
+        {
+            var h = Hint(hint, new Thickness(2, -2, 0, 10));
+            h.Tag = "hint";
+            Page.Children.Add(h);
+        }
     }
 
     static TextBlock Hint(string text, Thickness? margin = null) => new()
     {
         Text = text,
         FontSize = 12.5,
-        Opacity = 0.7,
+        Opacity = 0.65,
         TextWrapping = TextWrapping.Wrap,
+        LineHeight = 18,
         Margin = margin ?? new Thickness(0, 2, 0, 0),
     };
 
-    /// <summary>A settings row: title + description on the left, a control on the right.</summary>
+    /// <summary>The card the next row goes into: the current one, or a new one if something else came in between.</summary>
+    StackPanel CurrentGroup()
+    {
+        if (_group != null && _groupBox != null && Page.Children.Count > 0 && ReferenceEquals(Page.Children[^1], _groupBox)) return _group;
+        var group = new StackPanel();
+        // Keep tinted rows inside the rounded corners.
+        group.SizeChanged += (_, e) => group.Clip = new RectangleGeometry(new Rect(e.NewSize), 7, 7);
+        _group = group;
+        _groupBox = new Border
+        {
+            Background = CardFill,
+            BorderBrush = CardStroke,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Child = group,
+            Margin = new Thickness(0, 0, 0, 6),
+            Tag = "group",
+        };
+        Page.Children.Add(_groupBox);
+        return group;
+    }
+
+    void AddRow(Border row)
+    {
+        var g = CurrentGroup();
+        if (g.Children.Count > 0) g.Children.Add(new Border { Height = 1, Background = Divider, Tag = "divider" });
+        g.Children.Add(row);
+    }
+
+    /// <summary>
+    /// A settings row: title + description on the left, a control on the right. Indented rows
+    /// (options that belong to the row above) sit a step in, on a slightly different shade.
+    /// </summary>
     Border Card(string title, string? description, UIElement? control, UIElement? below = null, double indent = 0)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 24, 0) };
         text.Children.Add(new TextBlock { Text = title, FontSize = 14, TextWrapping = TextWrapping.Wrap });
         if (!string.IsNullOrEmpty(description)) text.Children.Add(Hint(description));
         grid.Children.Add(text);
@@ -345,24 +472,21 @@ public partial class SettingsWindow : Window
         {
             var stack = new StackPanel();
             stack.Children.Add(grid);
-            if (below is FrameworkElement b) b.Margin = new Thickness(0, 10, 0, 0);
+            if (below is FrameworkElement b) b.Margin = new Thickness(0, 12, 0, 0);
             stack.Children.Add(below);
             content = stack;
         }
 
-        var card = new Border
+        var row = new Border
         {
-            Background = CardFill,
-            BorderBrush = CardStroke,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(16, 12, 16, 12),
-            Margin = new Thickness(indent, 0, 0, 4),
+            Background = indent > 0 ? SubFill : Brushes.Transparent,
+            Padding = new Thickness(indent > 0 ? 20 + indent * 1.4 : 20, 14, 20, 14),
+            MinHeight = 64,
             Child = content,
             Tag = "card:" + title + " " + description,
         };
-        Page.Children.Add(card);
-        return card;
+        AddRow(row);
+        return row;
     }
 
     CheckBox Switch(Func<bool> get, Action<bool> set, Action? after = null)
@@ -380,9 +504,9 @@ public partial class SettingsWindow : Window
     void Toggle(string title, string? description, Func<bool> get, Action<bool> set, double indent = 0, Action? after = null) =>
         Card(title, description, Switch(get, set, after), indent: indent);
 
-    FrameworkElement Slider(double min, double max, double step, Func<double> get, Action<double> set, Func<double, string> format, double width = 240)
+    FrameworkElement Slider(double min, double max, double step, Func<double> get, Action<double> set, Func<double, string> format, double width = 220)
     {
-        var value = new TextBlock { Width = 64, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        var value = new TextBlock { Width = 72, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), Opacity = 0.8 };
         var slider = new Slider
         {
             Minimum = min,
@@ -410,7 +534,7 @@ public partial class SettingsWindow : Window
         Func<double> get, Action<double> set, Func<double, string> format, double indent = 0) =>
         Card(title, description, Slider(min, max, step, get, set, format), indent: indent);
 
-    ComboBox Combo(IEnumerable<(string label, string value)> options, Func<string> get, Action<string> set, Action? after = null, double width = 240)
+    ComboBox Combo(IEnumerable<(string label, string value)> options, Func<string> get, Action<string> set, Action? after = null, double width = 260)
     {
         var box = new ComboBox { Width = width };
         foreach (var (label, value) in options) box.Items.Add(new ComboBoxItem { Content = label, Tag = value });
@@ -429,7 +553,7 @@ public partial class SettingsWindow : Window
         return box;
     }
 
-    TextBox Text(Func<string> get, Action<string> set, double width = 240, string? tooltip = null)
+    TextBox Text(Func<string> get, Action<string> set, double width = 260, string? tooltip = null)
     {
         var box = new TextBox { Text = get(), Width = width, ToolTip = tooltip };
         box.TextChanged += (_, _) =>
@@ -598,16 +722,18 @@ public partial class SettingsWindow : Window
 
         Section("Do not disturb", "Quiet mode keeps the island from popping open. Cards still appear in the pill.");
         Toggle("Do not disturb", "Also in the island's right-click menu.", () => _s.DoNotDisturb, v => _s.DoNotDisturb = v);
-        Toggle("Quiet hours", "Do not disturb automatically between these times.", () => _s.QuietHoursEnabled, v => _s.QuietHoursEnabled = v);
-        Card("From", "24-hour time, e.g. 22:00", Text(() => _s.QuietFrom, v => _s.QuietFrom = v.Trim(), 90), indent: 24);
-        Card("To", "e.g. 07:00", Text(() => _s.QuietTo, v => _s.QuietTo = v.Trim(), 90), indent: 24);
+        Toggle("Quiet hours", "Do not disturb automatically between these times.", () => _s.QuietHoursEnabled, v => _s.QuietHoursEnabled = v, after: Rebuild);
+        if (_s.QuietHoursEnabled)
+            Card("Between", "24-hour time, e.g. 22:00 and 07:00", Row(
+                Text(() => _s.QuietFrom, v => _s.QuietFrom = v.Trim(), 80),
+                new TextBlock { Text = "and", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7 },
+                Text(() => _s.QuietTo, v => _s.QuietTo = v.Trim(), 80)), indent: 24);
         Toggle("Still alert me for calls and finished timers", null, () => _s.AlertUrgentWhenQuiet, v => _s.AlertUrgentWhenQuiet = v);
 
-        Section("Keyboard");
+        Section("Keyboard shortcuts", "Click a shortcut, then press the new keys. Backspace turns it off, Esc cancels.");
         Card("Open or close the island", null, HotkeyRecorder(() => _s.Hotkey, v => _s.Hotkey = v, () => App.Instance.HotkeysActive.open));
         Card("Hide or show the island", "Hides Isle completely; press again to bring it back.", HotkeyRecorder(() => _s.HideHotkey, v => _s.HideHotkey = v, () => App.Instance.HotkeysActive.hide));
         Card("Sound mixer", "Every app's volume and your microphone, on the island — works in the middle of a game.", HotkeyRecorder(() => _s.MixerHotkey, v => _s.MixerHotkey = v, () => App.Instance.MixerHotkeyActive));
-        Page.Children.Add(Hint("Click a shortcut, then press the new keys. Backspace turns it off, Esc cancels.", new Thickness(0, 4, 0, 0)));
 
         Section("Try it", "Put sample cards on the island to see your settings in action.");
         Card("Preview", null, Row(
@@ -618,7 +744,7 @@ public partial class SettingsWindow : Window
 
     void BuildIsland()
     {
-        Section("Placement");
+        Section("Placement", "Or just drag the pill where you want it.");
         var monitors = Forms.Screen.AllScreens
             .Select((sc, i) => ($"Display {i + 1} — {sc.Bounds.Width}×{sc.Bounds.Height}{(sc.Primary ? " (main)" : "")}", sc.DeviceName))
             .Prepend(("Follow the active window", "follow"))
@@ -636,9 +762,9 @@ public partial class SettingsWindow : Window
             Rebuild();
         }));
         SliderCard("Distance from top", null, 0, 80, 1, () => _s.TopOffset, v => _s.TopOffset = v, Px);
-        SliderCard("Overall size", "Scales everything, text included.", 0.7, 1.6, 0.05, () => _s.Scale, v => _s.Scale = v, Times);
 
-        Section("Shape");
+        Section("Size and shape");
+        SliderCard("Overall size", "Scales everything, text included.", 0.7, 1.6, 0.05, () => _s.Scale, v => _s.Scale = v, Times);
         SliderCard("Idle pill width", "When nothing is happening.", 40, 300, 2, () => _s.IdleWidth, v => _s.IdleWidth = v, Px);
         SliderCard("Idle pill height", null, 8, 48, 1, () => _s.IdleHeight, v => _s.IdleHeight = v, Px);
         Toggle("Fit the compact pill to its content", "Short things like a timer get a shorter pill.", () => _s.CompactAutoWidth, v => _s.CompactAutoWidth = v);
@@ -647,27 +773,34 @@ public partial class SettingsWindow : Window
         SliderCard("Expanded width", null, 320, 620, 2, () => _s.ExpandedWidth, v => _s.ExpandedWidth = v, Px);
         SliderCard("Corner roundness", "100% is a full pill.", 0, 1, 0.05, () => _s.Roundness, v => _s.Roundness = v, Pct);
 
-        Section("Compact pill shows");
+        Section("The pill shows", "When something is live and you're not hovering.");
         Toggle("Artwork or icon", null, () => _s.CompactShowArt, v => _s.CompactShowArt = v);
         Toggle("Title", null, () => _s.CompactShowTitle, v => _s.CompactShowTitle = v);
         Toggle("Visualizer, countdown or score", null, () => _s.CompactShowTrailing, v => _s.CompactShowTrailing = v);
         Toggle("Thin progress line", null, () => _s.CompactShowProgress, v => _s.CompactShowProgress = v);
         Toggle("Live dot", "For calls, live games and other live activities.", () => _s.CompactShowLiveDot, v => _s.CompactShowLiveDot = v);
 
-        Section("Expanded island shows");
+        Section("The open island shows");
         Toggle("App name", null, () => _s.ExpandedShowSource, v => _s.ExpandedShowSource = v);
         Toggle("Progress bar and times", null, () => _s.ExpandedShowProgress, v => _s.ExpandedShowProgress = v);
         Toggle("Buttons", "Play/pause, skip, open, dismiss…", () => _s.ExpandedShowActions, v => _s.ExpandedShowActions = v);
         Toggle("\"2 of 3\" when several things are live", null, () => _s.ExpandedShowCount, v => _s.ExpandedShowCount = v);
 
-        Section("When idle");
+        Section("When nothing is happening");
         Toggle("Hide the pill when nothing is happening", null, () => _s.HideWhenIdle, v => _s.HideWhenIdle = v);
-        Toggle("Show the time in the idle pill", "Widen the idle pill a bit if the time doesn't fit.", () => _s.IdleShowClock, v => _s.IdleShowClock = v);
         Card("When a window is maximized", "Browser tabs live up there. Stepping aside keeps the empty pill out of their way.",
             Combo(new[] { ("Stay put", "stay"), ("Hide the idle pill", "hideidle") }, () => _s.MaximizedBehavior, v => _s.MaximizedBehavior = v));
-        Card("Quick timers", "Minutes, comma-separated (up to 5). Shown when you hover the idle island.",
-            Text(() => string.Join(", ", _s.QuickTimers), v => _s.QuickTimers = SplitList(v).Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).Take(5).ToList(), 160));
-        Toggle("Stopwatch and focus buttons", "Next to the quick timers on the open idle island.", () => _s.IdleShowQuickActions, v => _s.IdleShowQuickActions = v);
+
+
+        Section("Second activity");
+        Toggle("Show a second live activity as a bubble", "When two things are live (say music and a timer), the other one sits in a small bubble beside the pill. Click it to switch.",
+            () => _s.CompanionBubble, v => _s.CompanionBubble = v);
+    }
+
+    void BuildClock()
+    {
+        Section("Clock");
+        Toggle("Show the time in the idle pill", "Widen the idle pill a bit if the time doesn't fit.", () => _s.IdleShowClock, v => _s.IdleShowClock = v);
 
         Section("Weather", "Shown on the open idle island (and next to the time in the idle pill). From Open-Meteo — free, no account.");
         Toggle("Show the weather", null, () => _s.IdleShowWeather, v => _s.IdleShowWeather = v);
@@ -716,10 +849,22 @@ public partial class SettingsWindow : Window
         locRow.Children.Add(place);
         Card("Location", "e.g. Holmdel, NJ \u2014 or a ZIP code. Clear it to turn weather off.", locRow);
         Card("Units", null, Combo(new[] { ("Automatic", "auto"), ("Fahrenheit", "f"), ("Celsius", "c") }, () => _s.WeatherUnits, v => _s.WeatherUnits = v));
+    }
 
-        Section("Second activity");
-        Toggle("Show a second live activity as a bubble", "When two things are live (say music and a timer), the other one sits in a small bubble beside the pill. Click it to switch.",
-            () => _s.CompanionBubble, v => _s.CompanionBubble = v);
+    void BuildShelf()
+    {
+        Toggle("Drop files on the island", "Drag files onto the island to keep them handy, then drag them out wherever you need them. The shelf keeps the files' locations, not copies.",
+            () => _s.ShelfEnabled, v => _s.ShelfEnabled = v, after: Rebuild);
+        if (!_s.ShelfEnabled) return;
+
+        Section("Options");
+        Toggle("Show the shelf in the pill", "A small \u201CShelf \u00B7 3 files\u201D card while it holds files. Off: open it from the right-click menu or the open island.", () => _s.ShelfInPill, v => _s.ShelfInPill = v);
+        Toggle("Take files off the shelf once dropped somewhere", "Off: they stay until you remove them.", () => _s.ShelfRemoveAfterDrag, v => _s.ShelfRemoveAfterDrag = v);
+
+        Section("On the shelf now");
+        Card(Shelf.Items.Count == 0 ? "Empty" : Shelf.Items.Count == 1 ? "1 file" : $"{Shelf.Items.Count} files",
+            Shelf.Items.Count == 0 ? "Drag files onto the island to add some." : string.Join(", ", Shelf.Items.Take(4).Select(Shelf.DisplayName)) + (Shelf.Items.Count > 4 ? "\u2026" : ""),
+            Row(Btn("Open the shelf", () => App.Instance.OpenShelf(), Glyphs.Open), Btn("Clear", () => { Shelf.Clear(); Rebuild(); })));
     }
 
     void BuildAppearance()
@@ -806,15 +951,6 @@ public partial class SettingsWindow : Window
         Card("Hide while these apps are in front", "Program names, comma-separated \u2014 e.g. obs64, Photoshop, VALORANT. Find them in Task Manager \u203A Details.",
             Text(() => string.Join(", ", _s.HideForApps), v => _s.HideForApps = SplitList(v), 260));
 
-        Section("File shelf", "Drag files onto the island to keep them handy, then drag them out wherever you need them. The shelf holds the files' locations, not copies.");
-        Toggle("Drop files on the island", null, () => _s.ShelfEnabled, v => _s.ShelfEnabled = v, after: Rebuild);
-        if (_s.ShelfEnabled)
-        {
-            Toggle("Show the shelf in the pill", "A small \u201CShelf \u00B7 3 files\u201D card while it holds files. Off: open it from right-click or the open island.", () => _s.ShelfInPill, v => _s.ShelfInPill = v, 24);
-            Toggle("Take files off the shelf once dropped somewhere", "Off: they stay until you remove them.", () => _s.ShelfRemoveAfterDrag, v => _s.ShelfRemoveAfterDrag = v, 24);
-            Card("Files on the shelf", Shelf.Items.Count == 0 ? "Empty." : Shelf.Items.Count == 1 ? "1 file." : $"{Shelf.Items.Count} files.",
-                Btn("Clear", () => { Shelf.Clear(); Rebuild(); }), indent: 24);
-        }
 
         Section("Motion");
         SliderCard("Animation speed", null, 0.5, 2.5, 0.05, () => _s.AnimationSpeed, v => _s.AnimationSpeed = v, Times);
@@ -1138,6 +1274,11 @@ public partial class SettingsWindow : Window
                 if (dlg.ShowDialog(this) == true) { _s.TimerSound = dlg.FileName; Changed(); Rebuild(); }
             })));
         SliderCard("Play it", null, 1, 10, 1, () => _s.TimerSoundRepeats, v => _s.TimerSoundRepeats = (int)v, v => v == 1 ? "once" : $"{v:0} times");
+
+        Section("On the island", "Shown when you open the island while nothing is happening.");
+        Card("Quick timers", "Minutes, comma-separated (up to 5). Shown when you hover the idle island.",
+            Text(() => string.Join(", ", _s.QuickTimers), v => _s.QuickTimers = SplitList(v).Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).Take(5).ToList(), 160));
+        Toggle("Stopwatch and focus buttons", "Next to the quick timers on the open idle island.", () => _s.IdleShowQuickActions, v => _s.IdleShowQuickActions = v);
 
         Section("Focus sessions", "Work in focused rounds with breaks in between. Start one from the open idle island, the tray or right-click menu.");
         SliderCard("Focus", null, 5, 120, 5, () => _s.FocusMinutes, v => _s.FocusMinutes = (int)v, v => $"{v:0} min");

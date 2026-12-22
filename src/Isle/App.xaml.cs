@@ -473,6 +473,9 @@ public partial class App : Application
     /// <summary>The sound panel: every app's volume and the microphone.</summary>
     public void OpenMixer() => _island?.OpenMixer();
 
+    /// <summary>The file shelf, open on the island.</summary>
+    public void OpenShelf() => _island?.OpenShelf(false);
+
     public void ToggleIslandHidden()
     {
         if (_island == null) return;
