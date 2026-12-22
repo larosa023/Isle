@@ -246,7 +246,7 @@ public partial class SettingsWindow : Window
         {
             Stretch = Stretch.None,
             AlignmentX = AlignmentX.Left,
-            Visual = new TextBlock { Text = text, Opacity = 0.55, FontSize = box.FontSize > 0 ? box.FontSize : 13, Padding = new Thickness(10, 0, 0, 0) },
+            Visual = new Border { Background = Brushes.Transparent, Padding = new Thickness(10, 0, 0, 0), Child = new TextBlock { Text = text, Opacity = 0.55, FontSize = box.FontSize > 0 ? box.FontSize : 13 } },
         };
         void Paint() => box.Background = box.Text.Length == 0 ? hint : null;
         box.TextChanged += (_, _) => Paint();
@@ -423,6 +423,18 @@ public partial class SettingsWindow : Window
         LineHeight = 18,
         Margin = margin ?? new Thickness(0, 2, 0, 0),
     };
+
+    /// <summary>A short explanation under the page title.</summary>
+    void Intro(string text)
+    {
+        _group = null;
+        var h = Hint(text, new Thickness(1, 12, 0, 4));
+        h.FontSize = 13;
+        h.MaxWidth = 720;
+        h.HorizontalAlignment = HorizontalAlignment.Left;
+        Page.Children.Add(h);
+        Page.Children.Add(new Border { Height = 12 });
+    }
 
     /// <summary>The card the next row goes into: the current one, or a new one if something else came in between.</summary>
     StackPanel CurrentGroup()
@@ -936,7 +948,7 @@ public partial class SettingsWindow : Window
 
         var pill = new Border
         {
-            Width = 92, Height = 26, CornerRadius = new CornerRadius(13),
+            Width = 84, Height = 24, CornerRadius = new CornerRadius(12),
             Background = Frozen(bg), BorderBrush = Frozen(border), BorderThickness = new Thickness(border.A > 0 ? 1 : 0),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 0, 0),
         };
@@ -960,8 +972,8 @@ public partial class SettingsWindow : Window
 
         var tile = new Border
         {
-            Width = 132,
-            Margin = new Thickness(0, 0, 10, 10),
+            Width = 114,
+            Margin = new Thickness(0, 0, 8, 8),
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(selected ? 2 : 1),
             Background = SubFill,
@@ -1028,7 +1040,7 @@ public partial class SettingsWindow : Window
 
     void BuildActivities()
     {
-        Page.Children.Add(Hint("Turn whole types of activity on or off, choose which may peek, and set priority — when several things are live, the highest priority gets the pill.", new Thickness(0, 0, 0, 6)));
+        Intro("Turn whole types of activity on or off, choose which may peek, and set priority — when several things are live, the highest priority gets the pill.");
 
         KindBlock("media", "Now playing", "Album art and controls for Spotify, browsers, Media Player, Amplite and any app that uses Windows media controls.", () =>
         {
@@ -1072,7 +1084,7 @@ public partial class SettingsWindow : Window
 
     void BuildApps()
     {
-        Page.Children.Add(Hint("Every app Isle has noticed, so you can choose exactly what reaches the island. Apps appear here the first time they play, call, notify or connect.", new Thickness(0, 0, 0, 6)));
+        Intro("Every app Isle has noticed, so you can choose exactly what reaches the island. Apps appear here the first time they play, call, notify or connect.");
         Page.Children.Add(Row(
             Btn("Show all again", () => { AppRegistry.ResetAll(); Rebuild(); }, "")));
 
@@ -1142,7 +1154,7 @@ public partial class SettingsWindow : Window
 
     void BuildAmplite()
     {
-        Page.Children.Add(Hint("Isle talks to Amplite on this PC through Amplite's local API — the same one Mantel and the Stream Deck plugin use. Nothing to set up in Amplite.", new Thickness(0, 0, 0, 6)));
+        Intro("Isle talks to Amplite on this PC through Amplite's local API — the same one Mantel and the Stream Deck plugin use. Nothing to set up in Amplite.");
 
         _ampliteStatus = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap };
         Card("Status", null, _ampliteStatus);
@@ -1169,7 +1181,7 @@ public partial class SettingsWindow : Window
 
     void BuildDiscord()
     {
-        Page.Children.Add(Hint("While you're in a voice channel, the island shows the channel, who's talking right now (their picture and name in the pill) and Mute / Deafen buttons that work on Discord itself. It talks to the Discord app on this PC.", new Thickness(0, 0, 0, 6)));
+        Intro("While you're in a voice channel, the island shows the channel, who's talking right now (their picture and name in the pill) and Mute / Deafen buttons that work on Discord itself. It talks to the Discord app on this PC.");
 
         Toggle("Show Discord voice on the island", "Replaces the plain \"On a call\" card for Discord. Needs Calls turned on (Activities page).", () => _s.DiscordVoice, v => _s.DiscordVoice = v, after: Rebuild);
         if (!_s.DiscordVoice) return;
@@ -1237,7 +1249,7 @@ public partial class SettingsWindow : Window
 
     void BuildSports()
     {
-        Page.Children.Add(Hint("Live scores from ESPN — the same data Fullcourt uses. Turn the whole type on or off on the Activities page.", new Thickness(0, 0, 0, 6)));
+        Intro("Live scores from ESPN — the same data Fullcourt uses. Turn the whole type on or off on the Activities page.");
 
         Section("Fullcourt");
         var app = FullcourtLink.AppPath;
@@ -1275,7 +1287,7 @@ public partial class SettingsWindow : Window
 
     void BuildIntegrations()
     {
-        Page.Children.Add(Hint("A small API on this PC lets your apps (Savor, Fullcourt, scripts) put live activities on the island. Which apps may show is on the Apps page.", new Thickness(0, 0, 0, 6)));
+        Intro("A small API on this PC lets your apps (Savor, Fullcourt, scripts) put live activities on the island. Which apps may show is on the Apps page.");
         Section("Local API");
         Toggle("Enable the local API", "Listens on 127.0.0.1 only — never on your network.", () => _s.ApiEnabled, v => _s.ApiEnabled = v);
         Card("Port", null, Text(() => _s.ApiPort.ToString(), v => { if (int.TryParse(v, out var p) && p is > 1024 and < 65536) _s.ApiPort = p; }, 90));
@@ -1298,7 +1310,7 @@ public partial class SettingsWindow : Window
 
     void BuildSystem()
     {
-        Page.Children.Add(Hint("Little system moments, shown the way the island does everything else. Turn the whole type off on the Activities page.", new Thickness(0, 0, 0, 6)));
+        Intro("Little system moments, shown the way the island does everything else. Turn the whole type off on the Activities page.");
 
         Section("Volume");
         Toggle("Show volume changes", "A slim volume pill when you change the volume or mute. Scroll on it, or click the bar, to adjust.", () => _s.VolumeHud, v => _s.VolumeHud = v);
