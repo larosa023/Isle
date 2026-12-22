@@ -31,7 +31,7 @@ public partial class SettingsWindow : Window
     static string? _lastPage;
 
     // Windows 11 Settings colors; set by Palette() for light or dark.
-    Brush CardFill = Brushes.Transparent, CardStroke = Brushes.Transparent, Divider = Brushes.Transparent, SubFill = Brushes.Transparent;
+    Brush CardFill = Brushes.Transparent, CardStroke = Brushes.Transparent, Divider = Brushes.Transparent, SubFill = Brushes.Transparent, Ink = Brushes.Black;
     bool? _forceDark;
     bool _dark;
 
@@ -57,6 +57,7 @@ public partial class SettingsWindow : Window
         CardStroke = Frozen(_dark ? Color.FromRgb(0x1D, 0x1D, 0x1D) : Color.FromRgb(0xE5, 0xE5, 0xE5));
         Divider = Frozen(_dark ? Color.FromRgb(0x1D, 0x1D, 0x1D) : Color.FromRgb(0xEA, 0xEA, 0xEA));
         SubFill = Frozen(_dark ? Color.FromRgb(0x27, 0x27, 0x27) : Color.FromRgb(0xF6, 0xF6, 0xF6));
+        Ink = Frozen(_dark ? Color.FromRgb(0xE8, 0xE8, 0xE8) : Color.FromRgb(0x1B, 0x1B, 0x1B));
     }
 
     void OnThemeChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
@@ -182,6 +183,7 @@ public partial class SettingsWindow : Window
             w._forceDark = mode == ThemeMode.Dark;
             w.Palette();
             w.Show();
+            w.Rebuild();
             for (int i = 0; i < w._pages.Count; i++)
             {
                 w.Select(w._pages[i]);
@@ -189,9 +191,15 @@ public partial class SettingsWindow : Window
                 await System.Threading.Tasks.Task.Delay(400);
                 var name = $"{(mode == ThemeMode.Dark ? "dark" : "light")}-{i + 1:00}-{w._pages[i].Title.Replace(" & ", "-").Replace(' ', '-').ToLowerInvariant()}";
                 var bg = w.Background ?? Brushes.Black;
-                SnapElement((FrameworkElement)w.Content, bg, Path.Combine(dir, name + "-window.png"));
-                // The whole page, however long (it lives in a scroller, so it's already laid out in full).
-                SnapElement(w.Page, bg, Path.Combine(dir, name + "-page.png"), 24);
+                // The window as you'd see it, then scrolled a screen at a time for long pages.
+                for (int shot = 0; shot < 4; shot++)
+                {
+                    SnapElement((FrameworkElement)w.Content, bg, Path.Combine(dir, $"{name}-{shot + 1}.png"));
+                    if (w.Scroller.VerticalOffset >= w.Scroller.ScrollableHeight - 1) break;
+                    w.Scroller.ScrollToVerticalOffset(w.Scroller.VerticalOffset + w.Scroller.ViewportHeight * 0.85);
+                    await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    await System.Threading.Tasks.Task.Delay(150);
+                }
             }
             // Search results too.
             w.SearchBox.Text = "volume";
@@ -238,7 +246,7 @@ public partial class SettingsWindow : Window
         {
             Stretch = Stretch.None,
             AlignmentX = AlignmentX.Left,
-            Visual = new TextBlock { Text = "  " + text, Opacity = 0.55, FontSize = box.FontSize > 0 ? box.FontSize : 13 },
+            Visual = new TextBlock { Text = text, Opacity = 0.55, FontSize = box.FontSize > 0 ? box.FontSize : 13, Padding = new Thickness(10, 0, 0, 0) },
         };
         void Paint() => box.Background = box.Text.Length == 0 ? hint : null;
         box.TextChanged += (_, _) => Paint();
@@ -491,7 +499,7 @@ public partial class SettingsWindow : Window
 
     CheckBox Switch(Func<bool> get, Action<bool> set, Action? after = null)
     {
-        var cb = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = get() };
+        var cb = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = get(), Foreground = Ink };
         cb.Click += (_, _) =>
         {
             set(cb.IsChecked == true);
@@ -870,10 +878,10 @@ public partial class SettingsWindow : Window
     void BuildAppearance()
     {
         Section("Theme");
-        Card("Theme", null, Combo(new[]
-        {
-            ("Midnight (true black)", "midnight"), ("Graphite", "graphite"), ("Glass", "glass"), ("Frost (light)", "frost"), ("Custom colors", "custom"),
-        }, () => _s.Theme, v => _s.Theme = v, Rebuild));
+        var tiles = new WrapPanel();
+        foreach (var (label, key) in new[] { ("Midnight", "midnight"), ("Graphite", "graphite"), ("Glass", "glass"), ("Frost", "frost"), ("Custom", "custom") })
+            tiles.Children.Add(ThemeTile(label, key));
+        Card("Island theme", "How the island looks. Midnight is true black, like the real thing.", null, tiles);
 
         if (_s.Theme == "custom")
         {
@@ -918,6 +926,59 @@ public partial class SettingsWindow : Window
         if (_s.ArtworkGlow)
             SliderCard("Glow strength", null, 0.1, 0.7, 0.05, () => _s.GlowStrength, v => _s.GlowStrength = v, Pct, 24);
         Toggle("Tint the outline with the activity's color", "A thin colored ring around the pill.", () => _s.AccentBorder, v => _s.AccentBorder = v);
+    }
+
+    /// <summary>A small picture of the island in a theme, on a wallpaper-ish backdrop. Click to use it.</summary>
+    FrameworkElement ThemeTile(string label, string key)
+    {
+        var (bg, fg, sec, border) = ThemeManager.PreviewColors(_s, key);
+        bool selected = string.Equals(_s.Theme, key, StringComparison.OrdinalIgnoreCase) || (key == "midnight" && string.IsNullOrEmpty(_s.Theme));
+
+        var pill = new Border
+        {
+            Width = 92, Height = 26, CornerRadius = new CornerRadius(13),
+            Background = Frozen(bg), BorderBrush = Frozen(border), BorderThickness = new Thickness(border.A > 0 ? 1 : 0),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 0, 0),
+        };
+        var inside = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        inside.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(3), Background = Frozen(Color.FromRgb(0xFF, 0x45, 0x8A)) });
+        inside.Children.Add(new Border { Width = 34, Height = 4, CornerRadius = new CornerRadius(2), Background = Frozen(fg), Margin = new Thickness(6, 0, 0, 0) });
+        inside.Children.Add(new Border { Width = 14, Height = 4, CornerRadius = new CornerRadius(2), Background = Frozen(sec), Margin = new Thickness(5, 0, 0, 0) });
+        pill.Child = inside;
+
+        var backdrop = new Border
+        {
+            Height = 62,
+            CornerRadius = new CornerRadius(6, 6, 0, 0),
+            Background = new LinearGradientBrush(Color.FromRgb(0x6B, 0x7F, 0xA8), Color.FromRgb(0x2E, 0x36, 0x4C), 60),
+            Child = pill,
+        };
+        var name = new TextBlock { Text = label, FontSize = 13, Margin = new Thickness(10, 7, 10, 8) };
+        var stack = new StackPanel();
+        stack.Children.Add(backdrop);
+        stack.Children.Add(name);
+
+        var tile = new Border
+        {
+            Width = 132,
+            Margin = new Thickness(0, 0, 10, 10),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(selected ? 2 : 1),
+            Background = SubFill,
+            Child = stack,
+            Cursor = Cursors.Hand,
+            ToolTip = label,
+        };
+        if (selected) tile.SetResourceReference(Border.BorderBrushProperty, SystemColors.AccentColorBrushKey);
+        else tile.BorderBrush = CardStroke;
+        tile.MouseLeftButtonUp += (_, _) =>
+        {
+            if (selected) return;
+            _s.Theme = key;
+            Changed();
+            Rebuild();
+        };
+        return tile;
     }
 
     /// <summary>The island was dragged somewhere while this window is open: keep the copy in step.</summary>
@@ -1044,7 +1105,7 @@ public partial class SettingsWindow : Window
         priority.SelectedItem = priority.Items.OfType<ComboBoxItem>().OrderBy(i => Math.Abs((int)i.Tag - r.Boost)).First();
         priority.SelectionChanged += (_, _) => { if (priority.SelectedItem is ComboBoxItem { Tag: int v }) { r.Boost = v; AppRegistry.Update(r); } };
 
-        var show = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = r.Enabled };
+        var show = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = r.Enabled, Foreground = Ink };
         show.Click += (_, _) =>
         {
             r.Enabled = show.IsChecked == true;

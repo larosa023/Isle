@@ -46,6 +46,15 @@ public static class ThemeManager
         r["Island.Accent"] = _accentBrush;
     }
 
+    /// <summary>A theme's main colors, for the previews in Settings.</summary>
+    public static (Color bg, Color fg, Color sec, Color border) PreviewColors(AppSettings s, string theme)
+    {
+        var copy = s.Clone();
+        copy.Theme = theme;
+        var p = Palette(copy);
+        return (p.bg, p.fg, p.sec, p.border);
+    }
+
     static (Color bg, Color fg, Color sec, Color border, Color button, Color hover, bool light) Palette(AppSettings s)
     {
         switch ((s.Theme ?? "").Trim().ToLowerInvariant())
