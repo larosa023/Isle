@@ -84,6 +84,25 @@ jobs:
           name: Isle
           path: dist/*
 
+      # Pictures of every Settings page (light and dark), to check the layout without a PC.
+      - name: Settings snapshots
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath out/fd/Isle.exe -ArgumentList '--snap-settings', "$PWD/snaps" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'timed out' }
+          Get-ChildItem snaps -ErrorAction SilentlyContinue | Format-Table Name, Length
+          Get-Content "$env:APPDATA/Isle/isle.log" -ErrorAction SilentlyContinue | Select-Object -Last 40
+
+      - uses: actions/upload-artifact@v5
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          name: settings-snaps
+          path: snaps/*
+          if-no-files-found: ignore
+
       - name: Publish GitHub release
         if: steps.ver.outputs.release == 'true'
         shell: pwsh

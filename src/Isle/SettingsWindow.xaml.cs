@@ -111,6 +111,58 @@ public partial class SettingsWindow : Window
 
     void Preview_Click(object sender, RoutedEventArgs e) => App.Instance.ShowDemo("media");
 
+    /// <summary>
+    /// For the build: opens Settings in light and in dark, and saves each page as a PNG — the
+    /// whole page (as if the window were tall enough) next to the sidebar.
+    /// </summary>
+    public static async System.Threading.Tasks.Task SnapAllAsync(AppSettings settings, string dir)
+    {
+        Directory.CreateDirectory(dir);
+        foreach (var mode in new[] { ThemeMode.Dark, ThemeMode.Light })
+        {
+            var w = new SettingsWindow(settings) { ShowActivated = false, Left = 0, Top = 0 };
+            w.ThemeMode = mode;
+            w.Show();
+            for (int i = 0; i < w._pages.Count; i++)
+            {
+                w.Nav.SelectedIndex = i;
+                await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                await System.Threading.Tasks.Task.Delay(400);
+                var name = $"{(mode == ThemeMode.Dark ? "dark" : "light")}-{i + 1:00}-{w._pages[i].Title.Replace(" & ", "-").Replace(' ', '-').ToLowerInvariant()}";
+                var bg = w.Background ?? Brushes.Black;
+                SnapElement((FrameworkElement)w.Content, bg, Path.Combine(dir, name + "-window.png"));
+                // The whole page, however long (it lives in a scroller, so it's already laid out in full).
+                SnapElement(w.Page, bg, Path.Combine(dir, name + "-page.png"), 24);
+            }
+            // Search results too.
+            w.SearchBox.Text = "volume";
+            await System.Threading.Tasks.Task.Delay(600);
+            await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            SnapElement((FrameworkElement)w.Content, w.Background ?? Brushes.Black, Path.Combine(dir, $"{(mode == ThemeMode.Dark ? "dark" : "light")}-99-search.png"));
+            w.Close();
+        }
+    }
+
+    static void SnapElement(FrameworkElement el, Brush background, string file, double pad = 0)
+    {
+        double dpi = 1.5; // like a 150% display
+        var inner = new Size(el.ActualWidth, Math.Min(el.ActualHeight, 5000));
+        var size = new Size(inner.Width + pad * 2, inner.Height + pad * 2);
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle(background, null, new Rect(size));
+            dc.DrawRectangle(new VisualBrush(el) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(inner) },
+                null, new Rect(new Point(pad, pad), inner));
+        }
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(size.Width * dpi), (int)(size.Height * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
+        bmp.Render(dv);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using var f = File.Create(file);
+        enc.Save(f);
+    }
+
     sealed class RelayCommand : ICommand
     {
         readonly Action _run;

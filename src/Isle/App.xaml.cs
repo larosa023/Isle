@@ -81,6 +81,20 @@ public partial class App : Application
         Shelf.Changed += SyncShelf;
         SyncShelf();
 
+        // Build check: "--snap-settings <folder>" saves a picture of every Settings page, then quits.
+        int snap = Array.IndexOf(e.Args, "--snap-settings");
+        if (snap >= 0)
+        {
+            var dir = snap + 1 < e.Args.Length ? e.Args[snap + 1] : "snaps";
+            Dispatcher.InvokeAsync(async () =>
+            {
+                try { await SettingsWindow.SnapAllAsync(Settings, dir); }
+                catch (Exception ex) { Log.Error("snap", ex); Console.Error.WriteLine(ex); }
+                Shutdown();
+            }, DispatcherPriority.ApplicationIdle);
+            return;
+        }
+
         _island = new MainWindow(Hub, Settings);
         _island.UserHiddenChanged += hidden => _tray?.SetHidden(hidden);
         _island.Show();
