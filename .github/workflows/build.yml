@@ -92,6 +92,8 @@ jobs:
         run: |
           $p = Start-Process -FilePath out/fd/Isle.exe -ArgumentList '--snap-settings', "$PWD/snaps" -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'timed out' }
+          $f = Start-Process -FilePath out/fd/Isle.exe -ArgumentList '--film-island', "$PWD/snaps/film" -PassThru
+          if (-not $f.WaitForExit(120000)) { $f.Kill(); Write-Host 'film timed out' }
           Get-ChildItem snaps -ErrorAction SilentlyContinue | Format-Table Name, Length
           Get-Content "$env:APPDATA/Isle/isle.log" -ErrorAction SilentlyContinue | Select-Object -Last 40
 

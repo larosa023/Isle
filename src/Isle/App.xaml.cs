@@ -96,6 +96,21 @@ public partial class App : Application
         }
 
         _island = new MainWindow(Hub, Settings);
+
+        // Build check: "--film-island <folder>" films the island opening and closing, then quits.
+        int film = Array.IndexOf(e.Args, "--film-island");
+        if (film >= 0)
+        {
+            var dir = film + 1 < e.Args.Length ? e.Args[film + 1] : "film";
+            _island.Show();
+            Dispatcher.InvokeAsync(async () =>
+            {
+                try { await _island.FilmAsync(dir); }
+                catch (Exception ex) { Log.Error("film", ex); }
+                Shutdown();
+            }, DispatcherPriority.ApplicationIdle);
+            return;
+        }
         _island.UserHiddenChanged += hidden => _tray?.SetHidden(hidden);
         _island.Show();
 

@@ -445,6 +445,54 @@ public partial class MainWindow : Window
 
     // ───────────────────────────── state machine ─────────────────────────────
 
+    /// <summary>
+    /// For the build: puts a sample song on the island, then saves frames (about 60 a second) while
+    /// it opens and while it closes, so the motion can be checked without a PC.
+    /// </summary>
+    public async System.Threading.Tasks.Task FilmAsync(string dir)
+    {
+        System.IO.Directory.CreateDirectory(dir);
+        _s.ArtworkGlow = false;
+        App.Instance.ShowDemo("media");
+        await System.Threading.Tasks.Task.Delay(1500);
+
+        async System.Threading.Tasks.Task Roll(string name, Action start, int ms)
+        {
+            var frames = new List<(double t, System.Windows.Media.Imaging.RenderTargetBitmap bmp)>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double last = -100;
+            void OnFrame(object? s, EventArgs e)
+            {
+                double t = clock.Elapsed.TotalMilliseconds;
+                if (t - last < 15) return;
+                last = t;
+                var size = new Size(Math.Max(1, Stage.ActualWidth), Math.Max(1, Stage.ActualHeight + 20));
+                var dv = new DrawingVisual();
+                using (var dc = dv.RenderOpen())
+                    dc.DrawRectangle(new VisualBrush(Stage) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(size) }, null, new Rect(size));
+                var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+                bmp.Render(dv);
+                frames.Add((t, bmp));
+            }
+            CompositionTarget.Rendering += OnFrame;
+            start();
+            await System.Threading.Tasks.Task.Delay(ms);
+            CompositionTarget.Rendering -= OnFrame;
+            foreach (var (t, bmp) in frames)
+            {
+                var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+                using var f = System.IO.File.Create(System.IO.Path.Combine(dir, $"{name}-{(int)t:0000}.png"));
+                enc.Save(f);
+            }
+        }
+
+        await Roll("open", ToggleExpanded, 1000);
+        await System.Threading.Tasks.Task.Delay(800);
+        await Roll("close", Collapse, 1000);
+        await System.Threading.Tasks.Task.Delay(300);
+    }
+
     /// <summary>Opens the sound panel on the island (or closes it if it's open).</summary>
     public void ToggleMixer()
     {
