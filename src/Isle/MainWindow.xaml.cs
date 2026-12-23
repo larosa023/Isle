@@ -955,7 +955,7 @@ public partial class MainWindow : Window
             el.Tag = "on";
             el.Visibility = Visibility.Visible;
             el.IsHitTestVisible = true;
-            var begin = TimeSpan.FromMilliseconds((move switch { Move.Open => 90, Move.Close => 260, _ => 60 }) / Speed);
+            var begin = TimeSpan.FromMilliseconds((move switch { Move.Open => 90, Move.Close => 200, _ => 60 }) / Speed);
             var fadeIn = Anim(1, move == Move.Close ? 280 : 240, BezierEase.Arrive());
             fadeIn.BeginTime = begin;
             el.BeginAnimation(OpacityProperty, fadeIn);
