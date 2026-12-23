@@ -570,6 +570,9 @@ public partial class MainWindow : Window
         PositionText.Text = count > 1 ? $"{_hub.CurrentIndex + 1} of {count}" : "";
 
         double w, h, o = 1;
+        // Opening, closing, or just a different card in the same state.
+        var move = _expanded == _contentOpen ? Move.Swap : _expanded ? Move.Open : Move.Close;
+        _contentOpen = _expanded;
         if (_expanded)
         {
             FrameworkElement layer = _mixer ? MixerLayer : ShelfShown ? ShelfLayer : a == null ? IdleLayer : ExpandedLayer;
@@ -578,7 +581,7 @@ public partial class MainWindow : Window
             w = ExpandedW;
             FixWidth(layer, w);
             h = MeasureLayer(layer, w);
-            ShowOnly(layer, delayIn: true);
+            ShowOnly(layer, move);
         }
         else if (a == null)
         {
@@ -588,11 +591,11 @@ public partial class MainWindow : Window
             if (_s.IdleShowClock && o > 0)
             {
                 UpdateClock();
-                ShowOnly(IdleCompactLayer, delayIn: false);
+                ShowOnly(IdleCompactLayer, move);
             }
             else
             {
-                ShowOnly(null, delayIn: false);
+                ShowOnly(null, move);
             }
         }
         else
@@ -600,7 +603,7 @@ public partial class MainWindow : Window
             w = _s.CompactAutoWidth ? FitCompactWidth() : CompactW;
             h = CompactH;
             FixWidth(CompactLayer, w);
-            ShowOnly(CompactLayer, delayIn: false);
+            ShowOnly(CompactLayer, move);
         }
 
         UpdateAccentBorder(a);
@@ -649,23 +652,28 @@ public partial class MainWindow : Window
             if (!wasShown)
             {
                 Bubble.Visibility = Visibility.Visible;
-                var ease = _s.ReduceMotion ? (IEasingFunction)new CubicEase { EasingMode = EasingMode.EaseOut } : new SpringEase { Damping = 0.7 };
-                BubbleScale.BeginAnimation(ScaleTransform.ScaleXProperty, Anim(1, 480, ease, 0.4));
-                BubbleScale.BeginAnimation(ScaleTransform.ScaleYProperty, Anim(1, 480, ease, 0.4));
-                Bubble.BeginAnimation(OpacityProperty, Anim(1, 200, null, 0));
+                // Splits off the pill: slides out from behind it and swells into a circle.
+                var ease = _s.ReduceMotion ? (IEasingFunction)new CubicEase { EasingMode = EasingMode.EaseOut } : BezierEase.Morph();
+                BubbleScale.BeginAnimation(ScaleTransform.ScaleXProperty, Anim(1, 560, ease, 0.4));
+                BubbleScale.BeginAnimation(ScaleTransform.ScaleYProperty, Anim(1, 560, ease, 0.4));
+                BubbleShift.BeginAnimation(TranslateTransform.XProperty, Anim(0, 560, ease, _s.ReduceMotion ? 0 : -30));
+                Bubble.BeginAnimation(OpacityProperty, Anim(1, 220, null, 0));
             }
         }
         else if (wasShown)
         {
-            var fade = Anim(0, 140);
+            var fade = Anim(0, 200, BezierEase.Leave());
             fade.Completed += (_, _) =>
             {
                 if (_bubbleItem != null) return;
                 Bubble.Visibility = Visibility.Collapsed;
                 BubbleContent.DataContext = null;
             };
-            BubbleScale.BeginAnimation(ScaleTransform.ScaleXProperty, Anim(0.5, 160));
-            BubbleScale.BeginAnimation(ScaleTransform.ScaleYProperty, Anim(0.5, 160));
+            // Tucks back in behind the pill.
+            var leave = BezierEase.Leave();
+            BubbleScale.BeginAnimation(ScaleTransform.ScaleXProperty, Anim(0.45, 240, leave));
+            BubbleScale.BeginAnimation(ScaleTransform.ScaleYProperty, Anim(0.45, 240, leave));
+            BubbleShift.BeginAnimation(TranslateTransform.XProperty, Anim(_s.ReduceMotion ? 0 : -26, 240, leave));
             Bubble.BeginAnimation(OpacityProperty, fade);
         }
     }
@@ -725,6 +733,7 @@ public partial class MainWindow : Window
 
     void OnActivityChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(Activity.Trailing) && !_expanded && _bound?.Kind == ActivityKind.Sports) Flip(CompactTrailingText);
         if (!_expanded)
         {
             if (_s.CompactAutoWidth && e.PropertyName is nameof(Activity.CompactTitle) or nameof(Activity.HasFaces) or nameof(Activity.HasTrailing) or nameof(Activity.ShowVisualizer) or nameof(Activity.IsLive) or nameof(Activity.Trailing))
@@ -747,18 +756,120 @@ public partial class MainWindow : Window
             case nameof(Activity.Lyric):
                 LyricIn();
                 break;
+            case "LyricTiming":
+                LyricFill();
+                break;
+            case nameof(Activity.Image):
+                if (_bound?.Kind == ActivityKind.Media) ArtIn();
+                break;
+            case nameof(Activity.Badge):
+                if (_bound?.Kind == ActivityKind.Sports) Flip(BadgeText);
+                break;
         }
     }
 
-    /// <summary>The next lyric line rises gently into place.</summary>
+    /// <summary>A new score flips into place with a flash of the team color (animation hub: Score flip).</summary>
+    void Flip(FrameworkElement el)
+    {
+        if (_s.ReduceMotion || !el.IsVisible) return;
+        var st = new ScaleTransform(1, 0);
+        el.RenderTransform = st;
+        st.BeginAnimation(ScaleTransform.ScaleYProperty, Anim(1, 520, BezierEase.Morph(), 0));
+        el.BeginAnimation(OpacityProperty, Anim(1, 200, null, 0.3));
+    }
+
+    /// <summary>New album art slides in from the side with a little tilt (animation hub: Album color wash).</summary>
+    void ArtIn()
+    {
+        if (_s.ReduceMotion || !ExpandedArt.IsVisible) return;
+        var st = new ScaleTransform(0.78, 0.78);
+        var rt = new RotateTransform(10);
+        var tt = new TranslateTransform(22, 0);
+        ExpandedArt.RenderTransform = new TransformGroup { Children = { st, rt, tt } };
+        var pop = BezierEase.Pop();
+        st.BeginAnimation(ScaleTransform.ScaleXProperty, Anim(1, 560, pop));
+        st.BeginAnimation(ScaleTransform.ScaleYProperty, Anim(1, 560, pop));
+        rt.BeginAnimation(RotateTransform.AngleProperty, Anim(0, 560, pop));
+        tt.BeginAnimation(TranslateTransform.XProperty, Anim(0, 560, pop));
+        ExpandedArt.BeginAnimation(OpacityProperty, Anim(1, 260, null, 0));
+    }
+
+    LinearGradientBrush? _lyricBrush;
+    GradientStop? _lyricSung, _lyricAhead;
+
+    /// <summary>The line fills from left to right as it's sung (animation hub: Lyric roll).</summary>
+    void LyricFill()
+    {
+        var a = _bound;
+        if (a == null || LyricHost.Visibility != Visibility.Visible) return;
+        if (_lyricBrush == null)
+        {
+            var fg = (TryFindResource("Island.Foreground") as SolidColorBrush)?.Color ?? Colors.White;
+            _lyricSung = new GradientStop(fg, 0);
+            _lyricAhead = new GradientStop(Color.FromArgb(0x70, fg.R, fg.G, fg.B), 0);
+            _lyricBrush = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5), GradientStops = { _lyricSung, _lyricAhead } };
+            LyricText.Foreground = _lyricBrush;
+        }
+        double from = a.LyricFraction;
+        if (_s.ReduceMotion || !a.LyricPlaying || a.LyricRemaining <= 0.05)
+        {
+            _lyricSung!.BeginAnimation(GradientStop.OffsetProperty, null);
+            _lyricAhead!.BeginAnimation(GradientStop.OffsetProperty, null);
+            _lyricSung.Offset = _lyricAhead.Offset = a.LyricRemaining <= 0.05 && a.LyricPlaying ? 1 : from;
+            return;
+        }
+        // Real time (not the motion-speed setting): the song sets the pace.
+        var fill = new DoubleAnimation(from, 1, TimeSpan.FromSeconds(a.LyricRemaining));
+        Timeline.SetDesiredFrameRate(fill, Math.Min(_fps, 60));
+        _lyricSung!.BeginAnimation(GradientStop.OffsetProperty, fill);
+        _lyricAhead!.BeginAnimation(GradientStop.OffsetProperty, fill);
+    }
+
+    string? _shownLyric;
+
+    /// <summary>The old line rolls up and away while the next one rolls in (animation hub: Lyric roll).</summary>
     void LyricIn()
     {
+        var old = _shownLyric;
+        _shownLyric = _bound?.Lyric;
+        _lyricBrush = null; // each line starts unsung
+        LyricText.Foreground = TryFindResource("Island.Foreground") as Brush ?? Brushes.White;
         if (_s.ReduceMotion || LyricHost.Visibility != Visibility.Visible) return;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        if (!string.IsNullOrEmpty(old) && old != _shownLyric)
+        {
+            var ghost = new TextBlock
+            {
+                Text = old,
+                FontSize = LyricText.FontSize,
+                FontWeight = LyricText.FontWeight,
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxHeight = LyricText.MaxHeight,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = LyricText.Foreground,
+                IsHitTestVisible = false,
+            };
+            var gt = new TranslateTransform();
+            ghost.RenderTransform = gt;
+            LyricHost.Children.Add(ghost);
+            var up = Anim(-20, 340, BezierEase.Settle());
+            var fade = Anim(0, 260, BezierEase.Leave(), 0.8);
+            fade.Completed += (_, _) => LyricHost.Children.Remove(ghost);
+            gt.BeginAnimation(TranslateTransform.YProperty, up);
+            ghost.BeginAnimation(OpacityProperty, fade);
+        }
+
         var tt = LyricText.RenderTransform as TranslateTransform;
         if (tt == null || tt.IsFrozen) LyricText.RenderTransform = tt = new TranslateTransform();
-        LyricText.BeginAnimation(OpacityProperty, Anim(1, 280, ease, 0.2));
-        tt.BeginAnimation(TranslateTransform.YProperty, Anim(0, 320, ease, 8));
+        var rollIn = Anim(0, 420, BezierEase.Arrive(), 18);
+        rollIn.BeginTime = TimeSpan.FromMilliseconds(60 / Speed);
+        var show = Anim(1, 320, BezierEase.Arrive(), 0);
+        show.BeginTime = rollIn.BeginTime;
+        tt.BeginAnimation(TranslateTransform.YProperty, rollIn);
+        LyricText.BeginAnimation(OpacityProperty, show);
     }
 
     static double MeasureLayer(FrameworkElement layer, double width)
@@ -767,38 +878,82 @@ public partial class MainWindow : Window
         return Math.Ceiling(layer.DesiredSize.Height) + 2; // + pill border
     }
 
-    void ShowOnly(FrameworkElement? visible, bool delayIn)
+    enum Move { Swap, Open, Close }
+    bool _contentOpen;
+
+    void ShowOnly(FrameworkElement? visible, Move move)
     {
-        SetLayer(CompactLayer, ReferenceEquals(visible, CompactLayer), delayIn);
-        SetLayer(ExpandedLayer, ReferenceEquals(visible, ExpandedLayer), delayIn);
-        SetLayer(IdleLayer, ReferenceEquals(visible, IdleLayer), delayIn);
-        SetLayer(IdleCompactLayer, ReferenceEquals(visible, IdleCompactLayer), delayIn);
-        SetLayer(MixerLayer, ReferenceEquals(visible, MixerLayer), delayIn);
-        SetLayer(ShelfLayer, ReferenceEquals(visible, ShelfLayer), delayIn);
+        SetLayer(CompactLayer, ReferenceEquals(visible, CompactLayer), move);
+        SetLayer(ExpandedLayer, ReferenceEquals(visible, ExpandedLayer), move);
+        SetLayer(IdleLayer, ReferenceEquals(visible, IdleLayer), move);
+        SetLayer(IdleCompactLayer, ReferenceEquals(visible, IdleCompactLayer), move);
+        SetLayer(MixerLayer, ReferenceEquals(visible, MixerLayer), move);
+        SetLayer(ShelfLayer, ReferenceEquals(visible, ShelfLayer), move);
     }
 
-    void SetLayer(FrameworkElement el, bool show, bool delayIn)
+    /// <summary>
+    /// Shows or hides one layer of content. Opening: the content rises and grows into place as the
+    /// island opens. Closing: it gathers in toward the top and fades as the island shrinks, and
+    /// the small pill's content only arrives once the island has nearly closed — so nothing is
+    /// rushed or overlapping.
+    /// </summary>
+    void SetLayer(FrameworkElement el, bool show, Move move)
     {
         var state = el.Tag as string;
+        bool motion = !_s.ReduceMotion;
         if (show)
         {
             if (state == "on") return;
             el.Tag = "on";
             el.Visibility = Visibility.Visible;
             el.IsHitTestVisible = true;
-            el.RenderTransform = Transform.Identity;
-            var fadeIn = Anim(1, 220, new CubicEase { EasingMode = EasingMode.EaseOut });
-            fadeIn.BeginTime = TimeSpan.FromMilliseconds((delayIn ? 120 : 60) / Speed);
+            var begin = TimeSpan.FromMilliseconds((move switch { Move.Open => 90, Move.Close => 260, _ => 60 }) / Speed);
+            var fadeIn = Anim(1, move == Move.Close ? 280 : 240, BezierEase.Arrive());
+            fadeIn.BeginTime = begin;
             el.BeginAnimation(OpacityProperty, fadeIn);
+
+            if (motion && move != Move.Swap)
+            {
+                double s0 = move == Move.Open ? 0.96 : 0.94, y0 = move == Move.Open ? 8 : -2;
+                var st = new ScaleTransform(s0, s0);
+                var tt = new TranslateTransform(0, y0);
+                el.RenderTransformOrigin = new Point(0.5, 0);
+                el.RenderTransform = new TransformGroup { Children = { st, tt } };
+                double ms = move == Move.Open ? 460 : 380;
+                var grow = Anim(1, ms, BezierEase.Arrive());
+                grow.BeginTime = begin;
+                var rise = Anim(0, ms, BezierEase.Arrive());
+                rise.BeginTime = begin;
+                st.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+                st.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+                tt.BeginAnimation(TranslateTransform.YProperty, rise);
+            }
+            else
+            {
+                el.RenderTransform = Transform.Identity;
+            }
         }
         else
         {
             if (state != "on") return;
             el.Tag = "off";
             el.IsHitTestVisible = false;
-            var fade = Anim(0, 90);
+            var fade = Anim(0, move switch { Move.Close => 200, Move.Open => 120, _ => 90 }, move == Move.Swap ? null : BezierEase.Leave());
             fade.Completed += (_, _) => { if (el.Tag as string == "off") el.Visibility = Visibility.Hidden; };
             el.BeginAnimation(OpacityProperty, fade);
+
+            if (motion && move == Move.Close)
+            {
+                // Gathers in toward the top as the island shrinks around it.
+                var st = new ScaleTransform(1, 1);
+                var tt = new TranslateTransform(0, 0);
+                el.RenderTransformOrigin = new Point(0.5, 0);
+                el.RenderTransform = new TransformGroup { Children = { st, tt } };
+                var shrink = Anim(0.92, 300, BezierEase.Settle());
+                st.BeginAnimation(ScaleTransform.ScaleXProperty, shrink);
+                st.BeginAnimation(ScaleTransform.ScaleYProperty, shrink);
+                tt.BeginAnimation(TranslateTransform.YProperty, Anim(-6, 300, BezierEase.Settle()));
+            }
         }
     }
 
@@ -808,16 +963,30 @@ public partial class MainWindow : Window
         bool growing = w * h > Math.Max(0, _target.w) * Math.Max(0, _target.h);
         _target = (w, h, o);
 
-        double ms = _s.ReduceMotion ? 160 : growing ? 560 : 420;
         double bounce = Math.Clamp(_s.Springiness, 0, 0.7);
-        IEasingFunction ease = _s.ReduceMotion
-            ? new CubicEase { EasingMode = EasingMode.EaseOut }
-            // Opening gets the full spring; closing settles a little more firmly.
-            : new SpringEase { Damping = growing ? 1 - bounce : Math.Min(1, 1.15 - bounce) };
+        double ms;
+        IEasingFunction ease;
+        if (_s.ReduceMotion)
+        {
+            ms = 160;
+            ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        }
+        else if (growing)
+        {
+            // Opening: a lively spring, like the real island.
+            ms = 560;
+            ease = new SpringEase { Damping = 1 - bounce };
+        }
+        else
+        {
+            // Closing: eases out of the open state and lands softly, instead of snapping shut.
+            ms = 600;
+            ease = BezierEase.Settle();
+        }
 
         Pill.BeginAnimation(WidthProperty, Anim(w, ms, ease));
         Pill.BeginAnimation(HeightProperty, Anim(h, ms, ease));
-        Pill.BeginAnimation(OpacityProperty, Anim(o, 220));
+        Pill.BeginAnimation(OpacityProperty, Anim(o, growing ? 220 : 320));
     }
 
     void UpdateClock()

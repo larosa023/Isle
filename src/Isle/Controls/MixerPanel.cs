@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Isle.Core;
 
@@ -255,7 +256,16 @@ public sealed class MixerPanel : StackPanel
 
     static void SetChip(Button chip, string name)
     {
-        if (chip.Tag is TextBlock t && t.Text != name) t.Text = name;
+        if (chip.Tag is not TextBlock t || t.Text == name) return;
+        bool first = string.IsNullOrEmpty(t.Text);
+        t.Text = name;
+        if (first || AppSettings.Current.ReduceMotion) return;
+        // The new device slides in, like sound moving over to it (animation hub: Audio reroute).
+        var tt = new TranslateTransform(0, 10);
+        t.RenderTransform = tt;
+        var ease = new BezierEase(0.2, 1.2, 0.3, 1);
+        tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(420)) { EasingFunction = ease });
+        t.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
     }
 
     static Button IconButton(string glyph, string tip, Action click, double size = 14)
@@ -343,6 +353,16 @@ public sealed class MixerPanel : StackPanel
                 e.Handled = true;
                 SetMuted(!_muted);
                 Refresh();
+                // A quick pop as the icon changes (animation hub: Mute slash).
+                if (!AppSettings.Current.ReduceMotion)
+                {
+                    var st = new ScaleTransform(0.6, 0.6);
+                    _muteIcon.RenderTransformOrigin = new Point(0.5, 0.5);
+                    _muteIcon.RenderTransform = st;
+                    var pop = new DoubleAnimation(1, TimeSpan.FromMilliseconds(380)) { EasingFunction = new BezierEase(0.3, 1.6, 0.4, 1) };
+                    st.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+                    st.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+                }
             };
             SetColumn(mute, 3);
             Children.Add(mute);

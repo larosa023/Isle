@@ -454,6 +454,7 @@ public sealed class DiscordService : IModule
             x.IsLive = true;
             x.Priority = 100;
             x.OnOpen = OpenDiscord;
+            x.FacesRing = true; // the faces are people talking
         });
 
         // Who's talking: speaking now, or stopped a moment ago (people pause between words).

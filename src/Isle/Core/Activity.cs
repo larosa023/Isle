@@ -94,6 +94,20 @@ public sealed class Activity : INotifyPropertyChanged
     public string? Lyric { get => _lyric; set { if (Set(ref _lyric, value)) Raise(nameof(HasLyric)); } }
     public bool HasLyric => _lyric != null;
 
+    /// <summary>How far through the current lyric line the song is (0–1), the seconds left on it, and whether it's moving.</summary>
+    public double LyricFraction { get; private set; } = 1;
+    public double LyricRemaining { get; private set; }
+    public bool LyricPlaying { get; private set; }
+
+    /// <summary>Updates the lyric line's timing (raises "LyricTiming"), so the line can fill as it's sung.</summary>
+    public void SetLyricTiming(double fraction, double remaining, bool playing)
+    {
+        LyricFraction = Math.Clamp(fraction, 0, 1);
+        LyricRemaining = Math.Max(0, remaining);
+        LyricPlaying = playing;
+        Raise("LyricTiming");
+    }
+
     string? _subtitle;
     public string? Subtitle { get => _subtitle; set { if (Set(ref _subtitle, value)) Raise(nameof(HasSubtitle)); } }
     public bool HasSubtitle => !string.IsNullOrWhiteSpace(_subtitle);
@@ -133,6 +147,10 @@ public sealed class Activity : INotifyPropertyChanged
         }
     }
     public bool HasFaces => _faces.Count > 1;
+
+    /// <summary>The faces are people talking: each gets a pulsing ring.</summary>
+    bool _facesRing;
+    public bool FacesRing { get => _facesRing; set => Set(ref _facesRing, value); }
     public bool ShowSingleArt => !HasFaces;
 
     string _glyph = "";

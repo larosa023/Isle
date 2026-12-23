@@ -107,12 +107,26 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Width="24" Height="24" CornerRadius="12.0" Margin="-8,0,0,0" BorderThickness="2"
+<Grid Margin="-8,0,0,0">
+                                    <Border Width="24" Height="24" CornerRadius="12.0" BorderThickness="2"
                                             BorderBrush="{DynamicResource Island.Background}">
                                         <Border.Background>
                                             <ImageBrush ImageSource="{Binding}" Stretch="UniformToFill"/>
                                         </Border.Background>
                                     </Border>
+                                    <Ellipse Margin="-1" Stroke="#23A55A" StrokeThickness="1.6" IsHitTestVisible="False"
+                                             Visibility="{Binding DataContext.FacesRing, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVis}}">
+                                        <Ellipse.Triggers>
+                                            <EventTrigger RoutedEvent="Loaded">
+                                                <BeginStoryboard>
+                                                    <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.3" Duration="0:0:0.55"/>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </EventTrigger>
+                                        </Ellipse.Triggers>
+                                    </Ellipse>
+                                    </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -140,7 +154,7 @@
                         <StackPanel x:Name="CompactTrailingHost" Orientation="Horizontal" VerticalAlignment="Center">
                             <c:Visualizer BarBrush="{Binding AccentBrush}" BarHeight="13" IsActive="{Binding ShowVisualizer}"
                                           Visibility="{Binding ShowVisualizer, Converter={StaticResource BoolToVis}}"/>
-                            <TextBlock Text="{Binding Trailing}" FontSize="12.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                            <TextBlock x:Name="CompactTrailingText" Text="{Binding Trailing}" FontSize="12.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" RenderTransformOrigin="0.5,0.5"
                                        Foreground="{Binding AccentBrush}"
                                        Visibility="{Binding HasTrailing, Converter={StaticResource BoolToVis}}"/>
                         </StackPanel>
@@ -168,7 +182,7 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <Grid Width="54" Height="54" Margin="0,0,14,0" VerticalAlignment="Center">
+                        <Grid x:Name="ExpandedArt" Width="54" Height="54" Margin="0,0,14,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
                             <Border CornerRadius="27" Background="{Binding AccentBrush}"
                                     Visibility="{Binding ShowGlyph, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Icons}" FontSize="22"
@@ -200,12 +214,26 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Width="28" Height="28" CornerRadius="14.0" Margin="-7,0,0,0" BorderThickness="2"
+<Grid Margin="-7,0,0,0">
+                                    <Border Width="28" Height="28" CornerRadius="14.0" BorderThickness="2"
                                             BorderBrush="{DynamicResource Island.Background}">
                                         <Border.Background>
                                             <ImageBrush ImageSource="{Binding}" Stretch="UniformToFill"/>
                                         </Border.Background>
                                     </Border>
+                                    <Ellipse Margin="-1" Stroke="#23A55A" StrokeThickness="1.6" IsHitTestVisible="False"
+                                             Visibility="{Binding DataContext.FacesRing, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVis}}">
+                                        <Ellipse.Triggers>
+                                            <EventTrigger RoutedEvent="Loaded">
+                                                <BeginStoryboard>
+                                                    <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.3" Duration="0:0:0.55"/>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </EventTrigger>
+                                        </Ellipse.Triggers>
+                                    </Ellipse>
+                                    </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -217,7 +245,7 @@
                             <c:Visualizer BarBrush="{Binding AccentBrush}" BarHeight="20" IsActive="{Binding ShowVisualizer}"
                                           HorizontalAlignment="Right"
                                           Visibility="{Binding ShowVisualizer, Converter={StaticResource BoolToVis}}"/>
-                            <TextBlock Text="{Binding Badge}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"
+                            <TextBlock x:Name="BadgeText" Text="{Binding Badge}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" RenderTransformOrigin="0.5,0.5"
                                        Foreground="{Binding AccentBrush}"
                                        Visibility="{Binding HasBadge, Converter={StaticResource BoolToVis}}"/>
                         </StackPanel>
@@ -334,7 +362,10 @@
                 Visibility="Collapsed" Opacity="0" RenderTransformOrigin="0.5,0.5"
                 MouseLeftButtonUp="Bubble_Click" MouseRightButtonUp="Pill_RightClick">
             <Border.RenderTransform>
-                <ScaleTransform x:Name="BubbleScale" ScaleX="0.4" ScaleY="0.4"/>
+                <TransformGroup>
+                    <ScaleTransform x:Name="BubbleScale" ScaleX="0.4" ScaleY="0.4"/>
+                    <TranslateTransform x:Name="BubbleShift" X="-30"/>
+                </TransformGroup>
             </Border.RenderTransform>
             <StackPanel x:Name="BubbleContent" Orientation="Horizontal" VerticalAlignment="Center">
                 <Grid Width="22" Height="22">

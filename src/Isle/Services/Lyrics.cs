@@ -148,6 +148,18 @@ public sealed partial class Lyrics : IDisposable
 
         Put(i < 0 || _lines[i].Text.Length == 0 ? Note : _lines[i].Text);
 
+        // How far through this line the song is, so the line fills as it's sung.
+        if (i >= 0 && i + 1 < _lines.Length && _lines[i].Text.Length > 0)
+        {
+            double start = _lines[i].Time, end = _lines[i + 1].Time;
+            double span = Math.Max(0.1, end - start);
+            _card.SetLyricTiming((now - start) / span, end - now, _playing);
+        }
+        else
+        {
+            _card.SetLyricTiming(1, 0, false);
+        }
+
         if (_playing && i + 1 < _lines.Length)
         {
             _next.Interval = TimeSpan.FromSeconds(Math.Clamp(_lines[i + 1].Time - now, 0.02, 60));

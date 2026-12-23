@@ -125,6 +125,8 @@ public sealed class IntegrationServer : IModule
     readonly TimerService _timers;
     readonly CancellationTokenSource _cts = new();
     readonly Dictionary<string, (DateTime? since, DateTime? until)> _clocks = new();
+    // Countdowns without their own progress: when they started, so a bar can fill as they run down.
+    readonly Dictionary<string, (DateTime until, DateTime started)> _countdowns = new();
     System.Windows.Threading.DispatcherTimer? _clockTimer;
 
     void TickClocks()
@@ -137,6 +139,11 @@ public sealed class IntegrationServer : IModule
             var text = c.until != null ? Fmt.Countdown(t) : Fmt.Clock(t);
             a.Trailing = text;
             a.Badge = text;
+            if (c.since == null && c.until is DateTime end && _countdowns.TryGetValue(id, out var cd) && cd.until == end)
+            {
+                double total = Math.Max(1, (end - cd.started).TotalSeconds);
+                a.Progress = Math.Clamp((DateTime.UtcNow - cd.started).TotalSeconds / total, 0, 1);
+            }
         }
         if (_clocks.Count == 0) _clockTimer?.Stop();
     }
@@ -377,6 +384,15 @@ public sealed class IntegrationServer : IModule
 
         DateTime? since = dto.Since is double sm && sm > 0 ? DateTime.UnixEpoch.AddMilliseconds(sm) : null;
         DateTime? until = dto.Until is double um && um > 0 ? DateTime.UnixEpoch.AddMilliseconds(um) : null;
+        if (since == null && until is DateTime u2 && dto.Progress == null)
+        {
+            // A new end time starts the bar over; the same one (an update) keeps it going.
+            if (!_countdowns.TryGetValue(id, out var cd) || cd.until != u2) _countdowns[id] = (u2, DateTime.UtcNow);
+        }
+        else
+        {
+            _countdowns.Remove(id);
+        }
         if (since != null || until != null)
         {
             _clocks[id] = (since, until);
