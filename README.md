@@ -2,6 +2,8 @@
 
 **A Dynamic Island for Windows.** A small pill at the top of your screen that stays out of the way, then springs open to show what's happening right now — music, timers, downloads, calls, notifications and live scores.
 
+<p align="center"><img src="docs/preview.gif" width="467" alt="Isle at the top of the screen: a song on the pill opens into the full card, closes again, and a timer splits off into a bubble beside it"></p>
+
 - **Now playing** — album art, live progress and prev / play / next for anything that uses Windows media controls (Spotify, Apple Music, YouTube in any browser, Media Player…). Click the progress bar to jump, scroll the open card to change the volume. The visualizer follows what your speakers are actually playing, and the album art softly tints the open card. Optional **synced lyrics** (from LRCLIB) show the current line on the open card — or in the pill.
 - **Timers, stopwatch & focus** — timers from the island, right-click, the tray, the command line or the API (pause, +1 min, *Again*), a stopwatch with laps, and focus sessions (focus / short break / long break rounds, optional Do not disturb). Pick any Windows alarm sound or your own .wav.
 - **Downloads** — live size and speed for Chrome, Edge, Firefox, Brave and Opera downloads, then *Open* / *Show in folder*. No extension needed.
