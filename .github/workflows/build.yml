@@ -94,6 +94,8 @@ jobs:
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'timed out' }
           $f = Start-Process -FilePath out/fd/Isle.exe -ArgumentList '--film-island', "$PWD/snaps/film" -PassThru
           if (-not $f.WaitForExit(120000)) { $f.Kill(); Write-Host 'film timed out' }
+          $v = Start-Process -FilePath out/fd/Isle.exe -ArgumentList '--film-preview', "$PWD/snaps/preview" -PassThru
+          if (-not $v.WaitForExit(120000)) { $v.Kill(); Write-Host 'preview timed out' }
           Get-ChildItem snaps -ErrorAction SilentlyContinue | Format-Table Name, Length
           Get-Content "$env:APPDATA/Isle/isle.log" -ErrorAction SilentlyContinue | Select-Object -Last 40
 
@@ -112,6 +114,16 @@ jobs:
             Write-Host "== $($f.Name)"
             Get-Content $f.FullName | ForEach-Object { Write-Host "PERF $($f.BaseName) $_" }
           }
+
+      - uses: actions/upload-artifact@v5
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          name: checks
+          path: |
+            perf/*
+            snaps/preview/*
+          if-no-files-found: ignore
 
       # Also onto the "snaps" branch (one commit, replaced each time), so they can be looked at with plain git.
       - name: Publish snapshots to the snaps branch

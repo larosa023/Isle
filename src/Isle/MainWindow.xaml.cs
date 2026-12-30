@@ -493,6 +493,76 @@ public partial class MainWindow : Window
         await System.Threading.Tasks.Task.Delay(300);
     }
 
+    /// <summary>
+    /// For the README: films a short preview (sample song on the pill, the card opening and closing,
+    /// then a timer splitting off into the bubble) at the island's real size, about 30 frames a second.
+    /// Frame files are named by their time in milliseconds.
+    /// </summary>
+    public async System.Threading.Tasks.Task FilmPreviewAsync(string dir)
+    {
+        System.IO.Directory.CreateDirectory(dir);
+        _s.ArtworkGlow = false;
+        Visualizer.Mode = "animated";
+        Visualizer.Refresh();
+        var song = new Activity("preview:media", ActivityKind.Media)
+        {
+            Source = "Preview",
+            Title = "Midnight City",
+            Subtitle = "M83",
+            Glyph = Glyphs.Music,
+            Accent = Color.FromRgb(0xBF, 0x5A, 0xF2),
+            Progress = 0.42,
+            ProgressLeft = "1:46",
+            ProgressRight = "-2:17",
+            Priority = 89,
+            IsPlaying = true,
+        };
+        song.Actions = new[]
+        {
+            new IslandAction(Glyphs.Previous, null, () => { }),
+            new IslandAction(Glyphs.Pause, null, () => { }, primary: true),
+            new IslandAction(Glyphs.Next, null, () => { }),
+        };
+        _hub.Add(song);
+        if (_expanded) Collapse();
+        await System.Threading.Tasks.Task.Delay(1500);
+
+        var frames = new List<(double t, System.Windows.Media.Imaging.RenderTargetBitmap bmp)>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        double last = -100;
+        var size = new Size(Math.Max(1, Stage.ActualWidth), 230);
+        void OnFrame(object? s, EventArgs e)
+        {
+            double t = clock.Elapsed.TotalMilliseconds;
+            if (t - last < 30) return;
+            last = t;
+            var dv = new DrawingVisual();
+            using (var dc = dv.RenderOpen())
+                dc.DrawRectangle(new VisualBrush(Stage) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(size) }, null, new Rect(size));
+            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(dv);
+            frames.Add((t, bmp));
+        }
+        CompositionTarget.Rendering += OnFrame;
+        await System.Threading.Tasks.Task.Delay(1400);
+        ToggleExpanded();
+        await System.Threading.Tasks.Task.Delay(2600);
+        Collapse();
+        await System.Threading.Tasks.Task.Delay(1600);
+        App.Instance.Timers.Start(TimeSpan.FromMinutes(5), "Tea");
+        _hub.Pinned = song;
+        await System.Threading.Tasks.Task.Delay(2200);
+        CompositionTarget.Rendering -= OnFrame;
+
+        foreach (var (t, bmp) in frames)
+        {
+            var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+            using var f = System.IO.File.Create(System.IO.Path.Combine(dir, $"preview-{(int)t:00000}.png"));
+            enc.Save(f);
+        }
+    }
+
     /// <summary>Opens the sound panel on the island (or closes it if it's open).</summary>
     public void ToggleMixer()
     {

@@ -116,6 +116,21 @@ public partial class App : Application
         Bench.Active = bench >= 0;
         if (Bench.Active) _island.ContentRendered += (_, _) => Bench.FirstFrame();
 
+        // Build check: "--film-preview <folder>" films the short clip shown at the top of the README.
+        int filmPreview = Array.IndexOf(e.Args, "--film-preview");
+        if (filmPreview >= 0)
+        {
+            var dir = filmPreview + 1 < e.Args.Length ? e.Args[filmPreview + 1] : "preview";
+            _island.Show();
+            Dispatcher.InvokeAsync(async () =>
+            {
+                try { await _island.FilmPreviewAsync(dir); }
+                catch (Exception ex) { Log.Error("film preview", ex); }
+                Shutdown();
+            }, DispatcherPriority.ApplicationIdle);
+            return;
+        }
+
         _island.UserHiddenChanged += hidden => _tray?.SetHidden(hidden);
         _island.Show();
 
