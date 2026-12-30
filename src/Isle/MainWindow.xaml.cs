@@ -551,9 +551,18 @@ public partial class MainWindow : Window
         await System.Threading.Tasks.Task.Delay(2600);
         Collapse();
         await System.Threading.Tasks.Task.Delay(1600);
-        App.Instance.Timers.Start(TimeSpan.FromMinutes(5), "Tea");
-        _hub.Pinned = song;
-        await System.Threading.Tasks.Task.Delay(2200);
+        // A second activity splits off into the bubble beside the pill.
+        _hub.Add(new Activity("preview:timer", ActivityKind.Timer)
+        {
+            Source = "Timer",
+            Title = "Tea",
+            Glyph = Glyphs.Timer,
+            Accent = Color.FromRgb(0xFF, 0x9F, 0x0A),
+            Trailing = "4:59",
+            Badge = "4:59",
+            Priority = 50,
+        });
+        await System.Threading.Tasks.Task.Delay(2400);
         CompositionTarget.Rendering -= OnFrame;
 
         foreach (var (t, bmp) in frames)
