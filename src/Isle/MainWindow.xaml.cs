@@ -154,7 +154,9 @@ public partial class MainWindow : Window
         double bubble = s.CompanionBubble ? BubbleRoom * 2 : 0;
         double widest = Math.Max(ExpandedW, Math.Max(CompactW + bubble, IdleW));
         Width = (widest + SidePad * 2) * scale;
-        Height = (top + 600) * scale; // room for the sound panel; the empty part is click-through
+        // Tall enough for the sound panel when it's open; otherwise just what the pill needs (FitWindow).
+        _winLogical = -1;
+        FitWindow(Math.Max(Pill.ActualHeight, Math.Max(CompactH, IdleH)), shrink: true);
 
         // Pill and bubble share a three-column stage. Centered: the pill stays dead center and the
         // bubble hangs off its right side. Left/right: the bubble sits on the inner side.
@@ -1102,9 +1104,55 @@ public partial class MainWindow : Window
             ease = BezierEase.Settle();
         }
 
+        // Make room for the tallest the pill gets on the way (a spring overshoots) before it moves,
+        // and hand the rest back once it has settled.
+        double from = Pill.ActualHeight;
+        if (double.IsNaN(from) || from <= 0) from = h;
+        double peak = Math.Max(from, from + (h - from) * PeakOf(ease));
+        FitWindow(peak, shrink: false);
+        _fitTimer ??= Timer(100, t => { t.Stop(); FitWindow(Math.Max(_target.h, Pill.ActualHeight), shrink: true); });
+        _fitTimer.Stop();
+        _fitTimer.Interval = TimeSpan.FromMilliseconds(ms / Speed + 150);
+        _fitTimer.Start();
+
         Pill.BeginAnimation(WidthProperty, Anim(w, ms, ease));
         Pill.BeginAnimation(HeightProperty, Anim(h, ms, ease));
         Pill.BeginAnimation(OpacityProperty, Anim(o, growing ? 220 : 320));
+    }
+
+    /// <summary>For the build check: room left in the window below the pill (negative = the pill is cut off).</summary>
+    public double SpareBelowPill()
+    {
+        double scale = Math.Clamp(_s.Scale, 0.6, 2.0);
+        double bottom = Stage.Margin.Top + Pill.ActualHeight * Math.Max(1, PillScale.ScaleY);
+        return ActualHeight / scale - bottom;
+    }
+
+    DispatcherTimer? _fitTimer;
+    double _winLogical = -1;
+
+    /// <summary>The furthest an easing curve goes past its end (1 = it never overshoots).</summary>
+    static double PeakOf(IEasingFunction ease)
+    {
+        double peak = 1;
+        for (int i = 1; i <= 120; i++) peak = Math.Max(peak, ease.Ease(i / 120.0));
+        return peak + 0.02;
+    }
+
+    /// <summary>
+    /// The window covers only what the island needs right now, up to the full height the sound panel
+    /// can use. A see-through window is copied to the screen whole on every frame, so the smaller it is,
+    /// the less each frame costs. Everything below the pill is empty and click-through either way.
+    /// </summary>
+    void FitWindow(double pillHeight, bool shrink)
+    {
+        double scale = Math.Clamp(_s.Scale, 0.6, 2.0);
+        double top = Math.Clamp(_s.TopOffset, 0, 120);
+        // + room for the "bump" peek (the pill grows 7% downward) and the border.
+        double logical = Math.Min(top + 600, Math.Ceiling(top + pillHeight * 1.08 + 16));
+        if (Math.Abs(logical - _winLogical) < 0.5 || (!shrink && logical < _winLogical)) return;
+        _winLogical = logical;
+        Height = logical * scale;
     }
 
     void UpdateClock()

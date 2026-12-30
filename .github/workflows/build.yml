@@ -125,6 +125,17 @@ jobs:
             snaps/preview/*
           if-no-files-found: ignore
 
+      - name: TEMP dump preview frames
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          if (Test-Path snaps/preview) {
+            Compress-Archive -Path snaps/preview/* -DestinationPath preview.zip -Force
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/preview.zip"))
+            for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ("B64 " + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+          }
+
       # Also onto the "snaps" branch (one commit, replaced each time), so they can be looked at with plain git.
       - name: Publish snapshots to the snaps branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

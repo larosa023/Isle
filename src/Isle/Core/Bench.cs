@@ -45,9 +45,13 @@ public static class Bench
         public void Start() => CompositionTarget.Rendering += OnFrame;
         public void Stop() => CompositionTarget.Rendering -= OnFrame;
 
+        public MainWindow? Island;
+        public double MinSpare = double.MaxValue;
+
         void OnFrame(object? sender, EventArgs e)
         {
             if (e is not RenderingEventArgs r || r.RenderingTime == _last) return;
+            if (Island != null) MinSpare = Math.Min(MinSpare, Island.SpareBelowPill());
             if (_last != TimeSpan.Zero) _gaps.Add((r.RenderingTime - _last).TotalMilliseconds);
             _last = r.RenderingTime;
             Count++;
@@ -116,7 +120,7 @@ public static class Bench
         Line("playing_pill_cpu_pct", await Sample(15_000));
 
         // Opening and closing, six times.
-        var frames = new Frames();
+        var frames = new Frames { Island = island };
         frames.Start();
         double c0 = CpuMs();
         var sw = Stopwatch.StartNew();
@@ -138,6 +142,7 @@ public static class Bench
         Line("motion_p95_frame_ms", p95);
         Line("motion_max_frame_ms", max);
         Line("motion_slow_frames", slow);
+        Line("motion_min_room_below_pill_px", frames.MinSpare);
 
         // The open card while the song plays.
         island.ToggleExpanded();

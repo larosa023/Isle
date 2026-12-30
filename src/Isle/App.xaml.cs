@@ -134,9 +134,18 @@ public partial class App : Application
         _island.UserHiddenChanged += hidden => _tray?.SetHidden(hidden);
         _island.Show();
 
-        _tray = new TrayIcon(this);
+        // The island appears first; the tray icon and the modules (media, calls, downloads…) start
+        // right after its first frame, so Isle is on screen sooner.
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (_tray == null)
+            {
+                _tray = new TrayIcon(this);
+                if (_island.IsUserHidden) _tray.SetHidden(true);
+            }
+            if (!_modulesStarted) StartModules();
+        }, DispatcherPriority.Background);
 
-        StartModules();
         if (Bench.Active)
         {
             var file = bench + 1 < e.Args.Length ? e.Args[bench + 1] : "bench.txt";
@@ -178,8 +187,11 @@ public partial class App : Application
         return !quiet || (urgent && s.AlertUrgentWhenQuiet);
     }
 
+    bool _modulesStarted;
+
     void StartModules()
     {
+        _modulesStarted = true;
         var s = Settings;
         if (s.Kind("media").Enabled) _modules.Add(new MediaService(Hub, s));
         if (s.Kind("media").Enabled && s.AmpliteEnabled) _modules.Add(new AmpliteService(Hub));
