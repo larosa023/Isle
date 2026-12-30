@@ -69,17 +69,14 @@ public static class Bench
         return p.TotalProcessorTime.TotalMilliseconds;
     }
 
-    /// <summary>CPU (percent of one core) and frames drawn over a stretch of time.</summary>
-    static async Task<(double cpu, int frames)> Sample(int ms)
+    /// <summary>CPU (percent of one core) over a stretch of time. Frames aren't counted here: listening
+    /// for them would itself keep WPF drawing.</summary>
+    static async Task<double> Sample(int ms)
     {
-        var f = new Frames();
-        f.Start();
         double c0 = CpuMs();
         var sw = Stopwatch.StartNew();
         await Task.Delay(ms);
-        double cpu = (CpuMs() - c0) / sw.Elapsed.TotalMilliseconds * 100;
-        f.Stop();
-        return (cpu, f.Count);
+        return (CpuMs() - c0) / sw.Elapsed.TotalMilliseconds * 100;
     }
 
     public static async Task RunAsync(MainWindow island, string file)
@@ -90,9 +87,7 @@ public static class Bench
         Line("startup_ms", StartupMs);
         await Task.Delay(10_000); // let start-up work settle
 
-        var (idleCpu, idleFrames) = await Sample(20_000);
-        Line("idle_cpu_pct", idleCpu);
-        Line("idle_frames", idleFrames);
+        Line("idle_cpu_pct", await Sample(20_000));
 
         // A song playing on the pill (the bars bounce on their own; the build machine has no speakers).
         Visualizer.Mode = "animated";
@@ -118,9 +113,7 @@ public static class Bench
         };
         App.Instance.Hub.Add(song);
         await Task.Delay(2000);
-        var (pillCpu, pillFrames) = await Sample(15_000);
-        Line("playing_pill_cpu_pct", pillCpu);
-        Line("playing_pill_frames", pillFrames);
+        Line("playing_pill_cpu_pct", await Sample(15_000));
 
         // Opening and closing, six times.
         var frames = new Frames();
@@ -149,9 +142,7 @@ public static class Bench
         // The open card while the song plays.
         island.ToggleExpanded();
         await Task.Delay(1500);
-        var (openCpu, openFrames) = await Sample(10_000);
-        Line("playing_open_cpu_pct", openCpu);
-        Line("playing_open_frames", openFrames);
+        Line("playing_open_cpu_pct", await Sample(10_000));
         island.ToggleExpanded();
         App.Instance.Hub.Remove("bench:media");
         await Task.Delay(3000);
