@@ -111,12 +111,29 @@ public partial class App : Application
             }, DispatcherPriority.ApplicationIdle);
             return;
         }
+        // Build check: "--bench <file>" measures start-up, memory, CPU and smoothness, then quits.
+        int bench = Array.IndexOf(e.Args, "--bench");
+        Bench.Active = bench >= 0;
+        if (Bench.Active) _island.ContentRendered += (_, _) => Bench.FirstFrame();
+
         _island.UserHiddenChanged += hidden => _tray?.SetHidden(hidden);
         _island.Show();
 
         _tray = new TrayIcon(this);
 
         StartModules();
+        if (Bench.Active)
+        {
+            var file = bench + 1 < e.Args.Length ? e.Args[bench + 1] : "bench.txt";
+            var island = _island;
+            Dispatcher.InvokeAsync(async () =>
+            {
+                try { await Bench.RunAsync(island, file); }
+                catch (Exception ex) { Log.Error("bench", ex); }
+                Shutdown();
+            }, DispatcherPriority.ApplicationIdle);
+            return;
+        }
         Updates.Start();
 
         var commands = e.Args.Where(x => x != "--updated" && x != "--autostart").ToArray();
