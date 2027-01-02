@@ -117,6 +117,23 @@ jobs:
             Get-Content $f.FullName | ForEach-Object { Write-Host "PERF $($f.BaseName) $_" }
           }
 
+      # The Strata copy card, with a stand-in for Strata: pictures (running, paused, done), its buttons,
+      # the guess from disk activity plus Strata's log, and reports sent across processes.
+      - name: Strata card check
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./scripts/strata-check.ps1 out/fd/Isle.exe snaps/strata
+
+      - uses: actions/upload-artifact@v5
+        if: always() && github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          name: snaps
+          path: snaps/
+          if-no-files-found: ignore
+
       # Also onto the "snaps" branch (one commit, replaced each time), so they can be looked at with plain git.
       - name: Publish snapshots to the snaps branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

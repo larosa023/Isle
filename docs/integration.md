@@ -122,3 +122,25 @@ isle('/v1/activities', {
 ```
 
 Tip: clear an activity when you're done with `DELETE /v1/activities/Fullcourt/game-401585`.
+
+## Strata
+
+Isle shows copies and moves from **Strata** (the file manager) without any setup: progress, speed, time left, and a done card with *Open in Strata*. It has two ways to know about them, best first.
+
+**1. Strata reports its queue (full detail, Pause / Cancel).** Strata sends `WM_COPYDATA` to Isle's window (`FindWindowW(nullptr, L"Isle Island")`) with `dwData = 0x1520`, `wParam` = Strata's main window, and the data a UTF-16 JSON text (with its terminating 0):
+
+```json
+{ "v": 1, "controls": true, "jobs": [
+  { "id": 7, "kind": "copy", "state": "running", "title": "Copying 1,204 items to Bids",
+    "dest": "D:\\Work\\Bids", "current": "D:\\Jobs\\Takeoff_Level1.pdf",
+    "totalBytes": 40802189312, "doneBytes": 15032385536, "totalFiles": 1204, "doneFiles": 443,
+    "bytesPerSec": 432013312, "etaSec": 60, "errors": 0, "skipped": 0, "lastError": "" } ] }
+```
+
+- One entry per job in Strata's queue, straight from `QueueSnapshot()` (`JobInfo`): `kind` is `copy | move | zip | extract`, `state` is `queued | scanning | running | paused | done | failed | cancelled`.
+- Send it when the queue changes (on `WM_STRATA_QUEUE`), at most about twice a second, plus right away when a job changes state, and once more when the queue goes idle. Use `SendMessageTimeoutW(…, SMTO_ABORTIFHUNG, 500, …)` and skip it when `FindWindowW` finds no Isle. Isle answers 1 when it took the report.
+- Isle only puts a job on the island once it has run for 2 seconds or is 256 MB or more, so quick copies don't pop it open. Finished jobs get a done card only if their progress card was shown.
+- `controls: true` adds Pause / Resume and Cancel. Isle sends them back to Strata's window as `WM_COPYDATA` with `dwData = 0x5360` and the text `pause:7`, `resume:7` or `cancel:7` (Strata would call `QueuePause(7, true/false)` / `QueueCancel(7)`).
+- *Show in Strata* / *Open in Strata* use what Strata already understands: `WM_COPYDATA` with `dwData = 0x5354` and the folder path (the message a second Strata launch sends).
+
+**2. Until Strata sends reports: a guess from what Strata already exposes.** While a window of class `StrataMain` is open, Isle reads that process's disk-write counter every 3 seconds (every second while it's busy). Two seconds of steady writing (4 MB/s or more) shows a "Strata is copying files" card with the speed and how much has been written. When Strata writes its usual line to `strata.log` (`Job 5 (Copying 3 items to Bids) finished: ok=1 …`, in `%APPDATA%\Strata` or `data\` beside a portable Strata.exe), that becomes the done card. This mode has no percentage, time left or Pause, and it turns itself off the first time Strata sends a report.

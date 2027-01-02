@@ -167,6 +167,7 @@ public sealed class AppSettings
 
     // Downloads
     public string DownloadsFolder { get; set; } = "";
+    public bool StrataEnabled { get; set; } = true;             // copies and moves in Strata
 
     // Calls
     public bool ShowAnyMicUse { get; set; } = true;
@@ -235,7 +236,7 @@ public sealed class AppSettings
     {
         media = Kind("media").Enabled, download = Kind("download").Enabled, call = Kind("call").Enabled,
         notification = Kind("notification").Enabled, sports = Kind("sports").Enabled, system = Kind("system").Enabled,
-        DownloadsFolder, ApiEnabled, ApiPort, AmpliteEnabled, DiscordVoice, DiscordClientId,
+        DownloadsFolder, StrataEnabled, ApiEnabled, ApiPort, AmpliteEnabled, DiscordVoice, DiscordClientId,
         VolumeHud, BatteryAlerts, LockKeys, Screenshots, ClipboardFlash, WeatherLat, WeatherLon, WeatherUnits,
     });
 

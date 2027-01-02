@@ -14,7 +14,7 @@
 - **Live sports + Fullcourt** — your teams' scores from ESPN (NBA, WNBA, NFL, NCAA, MLB, NHL, MLS, EPL, LaLiga, UCL), with a peek on finals and score changes. Isle follows the favorite teams you pick in **Fullcourt**, tracks any game you send with Fullcourt's **Show on Isle** button, and opens games in the Fullcourt app (or the Fullcourt site on GitHub Pages if the app isn't installed).
 - **Sound mixer** — press **Ctrl+Alt+V** (even mid-game), click *Mixer* on the volume pill, or right-click → *Sound mixer*: the island opens into a panel with a slider, mute button and live level meter for **every app playing sound**, your speakers, and your **microphone** (level, mute, live level). Switch the default speakers or microphone right there.
 - **File shelf** — drag files onto the island to park them there, switch to wherever they're going, then drag them back out (one at a time or *Drag all*). Double-click opens one; right-click for *Show in folder*, *Copy* and *Remove*. The shelf keeps the files' locations, not copies, and a small *Shelf · 3 files* card shows while it holds anything.
-- **Your other apps** — **Haul** shows what it's downloading (speed, time left, Pause / Resume) and finished downloads with *Open* / *Show in folder*; **Drift** shows each download live with Pause / Cancel; **Ripple** shows its *Next episode* countdown with *Play now* / *Cancel*.
+- **Your other apps** — **Haul** shows what it's downloading (speed, time left, Pause / Resume) and finished downloads with *Open* / *Show in folder*; **Drift** shows each download live with Pause / Cancel; **Ripple** shows its *Next episode* countdown with *Play now* / *Cancel*. **Strata** copies and moves show progress, speed and time left, then *Open in Strata* when they finish (details in [docs/integration.md](docs/integration.md#strata)).
 - **System moments** — a slim volume pill when you change or mute the volume, Caps Lock / Num Lock, charging and low battery, new screenshots (open, copy, show in folder), and an opt-in "copied" flash.
 - **Weather & clock** — the open idle island shows the time, date and current weather (Open-Meteo, no account); the idle pill can show the time and temperature.
 - **Two things at once** — when two activities are live, the second sits in a small bubble beside the pill. Click it to switch.
@@ -125,7 +125,7 @@ src/Isle/
   TrayIcon.cs
   Core/                    Activity model + hub, settings, theming, helpers, Win32 interop
   Controls/Visualizer.cs   the bouncing bars
-  Services/                Media, Timer, Download, Call, Notification, Sports, IntegrationServer, Update
+  Services/                Media, Timer, Download, Strata, Call, Notification, Sports, IntegrationServer, Update
 ```
 
 Every module produces the same `Activity` shape (title, subtitle, image/glyph, accent, progress, trailing text, buttons), so the island has one template and adding a new kind of activity is a single class.

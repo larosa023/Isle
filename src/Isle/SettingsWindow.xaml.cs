@@ -1056,9 +1056,11 @@ public partial class SettingsWindow : Window
             }
         });
         KindBlock("timer", "Timers", "Countdowns from the island, tray menu or your apps.");
-        KindBlock("download", "Downloads", "Live progress for browser downloads.", () =>
+        KindBlock("download", "Downloads & copies", "Live progress for browser downloads and for copies and moves in Strata.", () =>
         {
             Card("Folder", "Leave empty for your Windows Downloads folder.", Text(() => _s.DownloadsFolder, v => _s.DownloadsFolder = v.Trim(), 280), indent: 24);
+            Toggle("Strata copies and moves", "Progress, speed and time left while Strata copies, with a card that opens the folder when it's done. Nothing to set up in Strata.",
+                () => _s.StrataEnabled, v => _s.StrataEnabled = v, 24);
         });
         KindBlock("call", "Calls & microphone", "Teams, Discord, Zoom, Phone Link, WhatsApp… detected from microphone use, with a call timer.", () =>
         {

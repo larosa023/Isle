@@ -435,6 +435,13 @@ public partial class MainWindow : Window
                         handled = true;
                         return new IntPtr(1);
                     }
+                    // Strata sending its copy / move queue (see docs/integration.md).
+                    if (cds.dwData == new IntPtr(Services.StrataService.ReportMessage) && cds.cbData > 0 && cds.cbData < 256 * 1024)
+                    {
+                        var json = (Marshal.PtrToStringUni(cds.lpData, cds.cbData / 2) ?? "").TrimEnd('\0');
+                        handled = true;
+                        return new IntPtr(Services.StrataService.Receive(wParam, json) ? 1 : 0);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -493,6 +500,95 @@ public partial class MainWindow : Window
         await System.Threading.Tasks.Task.Delay(800);
         await Roll("close", Collapse, 1000);
         await System.Threading.Tasks.Task.Delay(300);
+    }
+
+    /// <summary>
+    /// Build check for the Strata card: sends this window sample Strata reports through the real
+    /// WM_COPYDATA path (running, paused, done), saves a picture of each, and presses Pause and
+    /// "Open in Strata" (they reach a window named like Strata's if one is open). Writes what the
+    /// island showed to strata.txt.
+    /// </summary>
+    public async System.Threading.Tasks.Task SnapStrataAsync(string dir)
+    {
+        System.IO.Directory.CreateDirectory(dir);
+        var notes = new System.Text.StringBuilder();
+        var strata = new Services.StrataService(_hub);
+        strata.Start();
+        var fake = Native.FindWindow("StrataMain", null!);
+        notes.AppendLine($"strata window: {(fake != IntPtr.Zero ? "found" : "none")}");
+        if (_expanded) Collapse();
+
+        void Report(string state, long done, string extra = "")
+        {
+            var json = "{\"v\":1,\"controls\":true,\"jobs\":[{\"id\":7,\"kind\":\"copy\",\"state\":\"" + state + "\"," +
+                       "\"title\":\"Copying 1,204 items to Bids\",\"dest\":\"D:\\\\Work\\\\Bids\",\"current\":\"D:\\\\Jobs\\\\Takeoff_Level1.pdf\"," +
+                       "\"totalBytes\":40802189312,\"doneBytes\":" + done + ",\"totalFiles\":1204,\"doneFiles\":" + (done * 1204 / 40802189312) + "," +
+                       "\"bytesPerSec\":432013312,\"etaSec\":" + ((40802189312 - done) / 432013312) + ",\"errors\":0,\"skipped\":0}" + extra + "]}";
+            var ptr = Marshal.StringToHGlobalUni(json);
+            try
+            {
+                var cds = new Native.COPYDATASTRUCT { dwData = new IntPtr(Services.StrataService.ReportMessage), cbData = (json.Length + 1) * 2, lpData = ptr };
+                var r = Native.SendMessage(_hwnd, Native.WM_COPYDATA, fake, ref cds);
+                notes.AppendLine($"report {state}: answered {r}");
+            }
+            finally { Marshal.FreeHGlobal(ptr); }
+        }
+        void Note(string step)
+        {
+            var a = _hub.Get("strata:7") ?? _hub.Get("strata:7:done");
+            notes.AppendLine(a == null ? $"{step}: no card"
+                : $"{step}: {a.Id} | {a.Title} | {a.Subtitle} | {a.ProgressLeft} | {a.ProgressRight} | pill {a.Trailing} | buttons {string.Join(", ", a.Actions.Select(x => x.Label))}");
+        }
+        void Save(string name)
+        {
+            var size = new Size(Math.Max(1, Stage.ActualWidth), Math.Max(1, Stage.ActualHeight + 20));
+            var dv = new DrawingVisual();
+            using (var dc = dv.RenderOpen())
+            {
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x24, 0x30, 0x46)), null, new Rect(size));
+                dc.DrawRectangle(new VisualBrush(Stage) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(size) }, null, new Rect(size));
+            }
+            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(dv);
+            var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+            using var f = System.IO.File.Create(System.IO.Path.Combine(dir, name + ".png"));
+            enc.Save(f);
+        }
+        const string Queued = ",{\"id\":8,\"kind\":\"move\",\"state\":\"queued\",\"title\":\"Moving 3 items to Archive\"}";
+
+        Report("scanning", 0, Queued);
+        Note("scanning");
+        await System.Threading.Tasks.Task.Delay(1500);
+        Report("running", 15032385536, Queued);
+        Note("running");
+        if (_expanded) Collapse();
+        await System.Threading.Tasks.Task.Delay(1200);
+        Save("strata-pill");
+        ToggleExpanded();
+        await System.Threading.Tasks.Task.Delay(1200);
+        Save("strata-open");
+
+        _hub.Get("strata:7")?.Actions.FirstOrDefault(x => x.Primary)?.Invoke(); // Pause
+        notes.AppendLine("pressed Pause");
+        Report("paused", 15032385536, Queued);
+        Note("paused");
+        await System.Threading.Tasks.Task.Delay(600);
+        Save("strata-paused");
+
+        Report("running", 40802189312, Queued);
+        Report("done", 40802189312, Queued);
+        Note("done");
+        await System.Threading.Tasks.Task.Delay(1500);
+        if (!_expanded) ToggleExpanded();
+        await System.Threading.Tasks.Task.Delay(1000);
+        Save("strata-done");
+        _hub.Get("strata:7:done")?.Actions.FirstOrDefault(x => x.Primary)?.Invoke(); // Open in Strata
+        notes.AppendLine("pressed Open in Strata");
+        Note("after open");
+        await System.Threading.Tasks.Task.Delay(300);
+        strata.Dispose();
+        System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "strata.txt"), notes.ToString());
     }
 
     /// <summary>

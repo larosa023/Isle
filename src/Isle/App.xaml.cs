@@ -111,6 +111,20 @@ public partial class App : Application
             }, DispatcherPriority.ApplicationIdle);
             return;
         }
+        // Build check: "--snap-strata <folder>" pictures the Strata copy card (running, paused, done), then quits.
+        int snapStrata = Array.IndexOf(e.Args, "--snap-strata");
+        if (snapStrata >= 0)
+        {
+            var dir = snapStrata + 1 < e.Args.Length ? e.Args[snapStrata + 1] : "strata";
+            _island.Show();
+            Dispatcher.InvokeAsync(async () =>
+            {
+                try { await _island.SnapStrataAsync(dir); }
+                catch (Exception ex) { Log.Error("snap strata", ex); }
+                Shutdown();
+            }, DispatcherPriority.ApplicationIdle);
+            return;
+        }
         // Build check: "--bench <file>" measures start-up, memory, CPU and smoothness, then quits.
         int bench = Array.IndexOf(e.Args, "--bench");
         Bench.Active = bench >= 0;
@@ -196,6 +210,7 @@ public partial class App : Application
         if (s.Kind("media").Enabled) _modules.Add(new MediaService(Hub, s));
         if (s.Kind("media").Enabled && s.AmpliteEnabled) _modules.Add(new AmpliteService(Hub));
         if (s.Kind("download").Enabled) _modules.Add(new DownloadService(Hub, s));
+        if (s.Kind("download").Enabled && s.StrataEnabled) _modules.Add(new StrataService(Hub));
         if (s.Kind("call").Enabled) _modules.Add(new CallService(Hub, s));
         if (s.Kind("call").Enabled && s.DiscordVoice) _modules.Add(new DiscordService(Hub));
         if (s.Kind("notification").Enabled) _modules.Add(new NotificationService(Hub, s));
