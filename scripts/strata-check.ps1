@@ -122,8 +122,9 @@ function Check($name, $ok, $detail) {
     $results.Add($line); Write-Host $line
 }
 function Cards {
-    try { @(Invoke-RestMethod http://127.0.0.1:47820/v1/activities -TimeoutSec 3) | Where-Object { $_.id -like 'strata:*' } }
-    catch { @() }
+    # Invoke-RestMethod hands back a JSON array as one object: go through its items one by one.
+    try { $r = Invoke-RestMethod http://127.0.0.1:47820/v1/activities -TimeoutSec 3; foreach ($x in $r) { if ($x.id -like 'strata:*') { $x } } }
+    catch { }
 }
 
 [FakeStrata]::Start()
