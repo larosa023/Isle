@@ -1,0 +1,13 @@
+strata window: found
+report scanning: answered 1
+scanning: strata:7 | Copying 1,204 items to Bids | Counting files… · 1 more waiting |  |  | pill  | buttons Show in Strata
+report running: answered 1
+running: strata:7 | Copying 1,204 items to Bids | Takeoff_Level1.pdf · 1 more waiting | 14.0 GB of 38.0 GB | 412.0 MB/s · 59 sec left | pill 36% | buttons Pause, Cancel, Show in Strata
+pressed Pause
+report paused: answered 1
+paused: strata:7 | Copying 1,204 items to Bids | Paused · 443 of 1,204 files · 1 more waiting | 14.0 GB of 38.0 GB | Paused | pill Paused | buttons Resume, Cancel, Show in Strata
+report running: answered 1
+report done: answered 1
+done: strata:7:done | Copied 1,204 items to Bids | 1,204 files · 38.0 GB · 4 sec |  |  | pill Done | buttons Open in Strata
+pressed Open in Strata
+after open: no card
